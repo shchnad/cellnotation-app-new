@@ -433,6 +433,46 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
           : const SizedBox(),
     );
 
+    // Where the finger number goes: centred over the pitch digit. The
+    // digit is drawn at 3 px from the note's left edge, scaled down
+    // with its accidental when the note is narrow (FittedBox above).
+    // The articulation mark (staccato, tenuto, marcato, accent) goes
+    // over the digit too, not over the middle of the cell.
+    double fingerLeft = 0;
+    double fingerBoxWidth = noteWidth;
+    double markLeft = 0;
+    double markBoxWidth = noteWidth;
+    if ((hasFinger || drawMark) &&
+        showPitch &&
+        !controller.rotatePitchText) {
+      final digitStyle = TextStyle(
+        fontSize: widget.cellHeight * .80,
+        fontWeight: FontWeight.bold,
+      );
+      double widthOf(String t) {
+        if (t.isEmpty) return 0;
+        final tp = TextPainter(
+          text: TextSpan(text: t, style: digitStyle),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        return tp.width;
+      }
+      final digitWidth = widthOf(pitch);
+      final rowWidth = digitWidth + widthOf(accidental);
+      final room = noteWidth - 5; // padding left 3 + right 2
+      final scale = rowWidth > 0 && rowWidth > room
+          ? (room / rowWidth).clamp(0.0, 1.0)
+          : 1.0;
+      final digitCenter = 3 + scale * digitWidth / 2;
+      // A box as wide as the finger strip needs, centred on the digit.
+      fingerBoxWidth = _fingerHeight;
+      fingerLeft = digitCenter - fingerBoxWidth / 2;
+      // Wide enough for the mark's full size (its half width is
+      // capped at 5 px — see _ArticulationMarkPainter).
+      markBoxWidth = 20;
+      markLeft = digitCenter - markBoxWidth / 2;
+    }
+
     return Positioned(
       left: left,
       top: top - topExtra,
@@ -444,9 +484,12 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
 
           if (hasFinger)
             Positioned(
-              left: 0,
+              // Exactly over the pitch digit inside the cell (the
+              // digit sits at the LEFT of the note — see the pitch
+              // text above), not over the middle of a long note.
+              left: fingerLeft,
               top: 0,
-              width: noteWidth,
+              width: fingerBoxWidth,
               height: _fingerHeight,
               child: Center(
                 child: RotatedBox(
@@ -467,9 +510,11 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
 
           if (drawMark)
             Positioned(
-              left: 0,
+              // Over the pitch digit (left of the note), like the
+              // finger number above it.
+              left: markLeft,
               top: fingerSpace,
-              width: noteWidth,
+              width: markBoxWidth,
               height: _articulationMarkHeight,
               child: CustomPaint(
                 painter: _ArticulationMarkPainter(

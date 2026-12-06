@@ -1,3 +1,4 @@
+import '../enums/finger.dart';
 import '../enums/accidental.dart';
 import '../enums/articulation.dart';
 import '../enums/grace_note_type.dart';
@@ -109,6 +110,14 @@ String formatImportMeasuresAsText(List<ImportMeasure> importMeasures) {
 /// (CompositionController.getDegree does the reverse:
 /// `row % 7 + 1`), so an imported note lands on the same row a
 /// manually-placed one at that degree/octave would.
+/// The [Finger] whose number is [n] (1–5), or null.
+Finger? fingerForNumber(int n) {
+  for (final f in Finger.values) {
+    if (f.value == n) return f;
+  }
+  return null;
+}
+
 class ImportNoteSpec {
   final int degree; // 1-7
   final int octave;
@@ -117,6 +126,9 @@ class ImportNoteSpec {
   final Articulation? articulation;
   final bool legato;
 
+  /// Finger number (written "f3" right after the note's position).
+  final Finger? finger;
+
   const ImportNoteSpec({
     required this.degree,
     required this.octave,
@@ -124,6 +136,7 @@ class ImportNoteSpec {
     required this.hand,
     this.articulation,
     this.legato = false,
+    this.finger,
   });
 
   int get row => octave * 7 + (degree - 1);

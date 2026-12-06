@@ -86,8 +86,26 @@ class OmrEvent {
   final double top;
   final double bottom;
 
+  /// Direction of the stem: -1 up, 1 down, 0 none (a whole note or a
+  /// rest). Two voices in one staff have their stems the other way.
+  final int stemDir;
+
   OmrEvent(this.x, this.duration, this.notes,
-      {this.arpeggio = false, this.tuplet = 1, this.top = 0, this.bottom = 0});
+      {this.arpeggio = false,
+        this.tuplet = 1,
+        this.top = 0,
+        this.bottom = 0,
+        this.stemDir = 0});
+
+  /// The same event with another written length (and tuplet).
+  OmrEvent withDuration(int d, {int? tuplet}) =>
+      OmrEvent(x, d, notes,
+          arpeggio: arpeggio,
+          tuplet: tuplet ?? this.tuplet,
+          top: top,
+          bottom: bottom,
+          stemDir: stemDir)
+        ..tupletPrinted = tupletPrinted;
 }
 
 class OmrMeasure {
@@ -109,8 +127,16 @@ class OmrMeasure {
   /// nothing is written (the key goes on).
   final int? key;
 
+  /// The key was read the same in both staves (or as a key change in
+  /// the middle of a system). A reading of one staff only can be a
+  /// misread sign, so it does not change the key by itself.
+  final bool keySure;
+
   OmrMeasure(this.x0, this.x1, this.spacing, this.hands,
-      {this.repeatStart = false, this.repeatEnd = false, this.key});
+      {this.repeatStart = false,
+        this.repeatEnd = false,
+        this.key,
+        this.keySure = true});
 
   bool get isEmpty =>
       (hands['hr'] ?? const []).isEmpty && (hands['hl'] ?? const []).isEmpty;
@@ -195,6 +221,23 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
   for (final h in heads) {
     if (h.filled) h.stem = _findStem(nos, h, sp);
   }
+  // One head shared by two voices has a stem each way (up on the right,
+  // down on the left): it is a note of each voice.
+  final twins = <_Head>[];
+  for (final h in heads) {
+    final st = h.stem;
+    if (!h.filled || st == null) continue;
+    final right = [(h.x1 - 0.3 * sp).toInt(), (h.x1 + 0.2 * sp).toInt()];
+    final left = [(h.x0 - 0.2 * sp).toInt(), (h.x0 + 0.3 * sp).toInt()];
+    final other = st.dir == -1
+        ? _stemSearch(nos, h, sp, [[1, left[0], left[1]]])
+        : _stemSearch(nos, h, sp, [[-1, right[0], right[1]]]);
+    if (other == null || other.len < 2.0 * sp || (other.x - st.x).abs() < 0.5 * sp) {
+      continue;
+    }
+    twins.add(_Head(h.x0, h.x1, h.cx, h.cy, true)..stem = other);
+  }
+  heads.addAll(twins);
   // A piece of a beam can look like a filled notehead (blurred photos
   // make beams thick). It sits at the far end of a real note's stem
   // and "finds" that same stem, running the other way.
@@ -312,13 +355,17 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
       final inf = infos[hand]!;
       if (inf.clefEnd == null) continue;
       final ke = inf.timeX ?? inf.end ?? inf.clefEnd!;
-      keyCounts.add(_signCounts(_keySignList(
-          nos, hand == 'hr' ? tr : bs, inf.clefEnd! + 0.2 * sp, ke - 0.1 * sp, sp)));
+      keyCounts.add(_patternCounts(_keySignList(
+          nos, hand == 'hr' ? tr : bs, inf.clefEnd! + 0.2 * sp, ke - 0.1 * sp, sp,
+          withLoose: true), sp));
     }
     // (No sign read at all: the key goes on from before — a real
     // change back to C major / A minor shows naturals, read as 0.)
     final int? systemKey =
     keyCounts.isEmpty ? null : _keyFromCounts(keyCounts);
+    final systemKeySure = keyCounts.length == 2 &&
+        keyCounts[0][0] == keyCounts[1][0] &&
+        keyCounts[0][1] == keyCounts[1][1];
 
     // 8va / 15ma lines over the treble staff, 8vb / 15mb under the bass
     // staff. A line going on from the previous system keeps its sign.
@@ -341,6 +388,27 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
     bool inSign(_Head h) => signBoxes.any((b) =>
     b[0] - 0.2 * sp <= h.cx && h.cx <= b[2] + 0.2 * sp &&
         b[1] - 0.2 * sp <= h.cy && h.cy <= b[3] + 0.2 * sp);
+
+    // The clef of each staff where it starts, and changes of clef
+    // further on (the upper staff can be in the bass clef for a while).
+    final startTreble = {
+      'hr': infos['hr']!.treble ?? true,
+      'hl': infos['hl']!.treble ?? false,
+    };
+    final clefChanges = {
+      'hr': _clefChanges(index, tr, headerEnd['hr']!, x1.toDouble(), sp, heads),
+      'hl': _clefChanges(index, bs, headerEnd['hl']!, x1.toDouble(), sp, heads),
+    };
+    bool trebleAt(String hand, double x) {
+      var t = startTreble[hand]!;
+      for (final c in clefChanges[hand]!) {
+        if (c[0] <= x) t = c[1] == 1;
+      }
+      return t;
+    }
+
+    bool inClef(String hand, _Head h) =>
+        clefChanges[hand]!.any((c) => c[0] - 0.2 * sp <= h.cx && h.cx <= c[2] + 0.2 * sp);
 
     for (int mi = 0; mi + 1 < bars.length; mi++) {
       final mx0 = bars[mi];
@@ -388,7 +456,8 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
             h.cx < mx1 - 0.3 * sp &&
             inStaff(h) &&
             !onBar(h) &&
-            !inSign(h))
+            !inSign(h) &&
+            !inClef(hand, h))
             .toList();
 
         final chords = <_Chord>[];
@@ -479,6 +548,8 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
             hs2
               ..clear()
               ..addAll(more);
+          } else if (stem != null && !c.filled) {
+            hs2.addAll(_extendHollowChord(bw, hs2, stem, sp));
           }
           int dur;
           if (stem == null) {
@@ -503,7 +574,7 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
           }
           final notes = <OmrNote>[];
           for (final h in hs2) {
-            final pos = _positionOf(st, treble, h.cx, h.cy,
+            final pos = _positionOf(st, trebleAt(hand, h.cx), h.cx, h.cy,
                 _octaveShiftAt(octaveLines[hand]!, h.cx, sp));
             final acc = _classifyAccidental(index, h, sp, mx0 + 2, headCentres);
             notes.add(OmrNote(pos, acc, h.cy));
@@ -523,7 +594,7 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
             bottom = math.max(bottom, stem.end.toDouble());
           }
           events.add(OmrEvent(ex, dur, notes,
-              arpeggio: arp, top: top, bottom: bottom));
+              arpeggio: arp, top: top, bottom: bottom, stemDir: stem?.dir ?? 0));
         }
         final staffHeads = heads.where(inStaff).toList();
         for (final r in _findRests(
@@ -541,6 +612,7 @@ OmrPageResult recognizeSheetMusicPage(Uint8List gray, int width, int height) {
       // the opening one.
       measures.add(OmrMeasure(mx0, mx1, sp, hands,
           key: mkey,
+          keySure: mi > 0 || systemKeySure,
           repeatStart: mi > 0 && _repeatDots(index, [tr, bs], mx0, sp)[1],
           repeatEnd: _repeatDots(index, [tr, bs], mx1, sp)[0]));
     }
@@ -592,53 +664,128 @@ int _effectiveDuration(OmrEvent e) {
   return d * p ~/ k;
 }
 
-/// Start time (1/(128 × [_tupletScale]) from the bar line) of every
-/// event of each hand
-/// of [m]. A hand whose durations fill the measure exactly is placed
-/// note after note. The other hand's notes take the start of the note
-/// right above / below them (notes under each other start together),
-/// else the time between such known points by their x position, snapped
-/// to the grid of their own length — so notes start where cells start.
-/// [meter] and [unit] are in 1/128ths.
-Map<String, List<int>> _measureOnsets(OmrMeasure m, int meter, int unit) {
-  final sp = m.spacing;
-  final hands = <String, List<OmrEvent>>{};
-  for (final hand in const ['hr', 'hl']) {
-    hands[hand] = [
-      for (final e in m.hands[hand] ?? const <OmrEvent>[])
-        e.duration == OmrEvent.wholeMeasure ? OmrEvent(e.x, meter, e.notes) : e
+/// Splits the events of one hand of a measure into voices. Two voices
+/// share a staff when notes with stems up and notes with stems down
+/// sound together (e.g. the melody over the triplets of the Moonlight
+/// Sonata): each direction is then a voice of its own. A whole note
+/// (no stem) next to stemmed notes is a voice of its own too. Rests go
+/// to the voice that has the least music. One voice: the events as
+/// they are.
+List<List<OmrEvent>> _splitVoices(List<OmrEvent> ev, double sp) {
+  final notes = ev.where((e) => !e.isRest).toList();
+  final up = notes.where((e) => e.stemDir < 0).toList();
+  final down = notes.where((e) => e.stemDir > 0).toList();
+  final bare = notes.where((e) => e.stemDir == 0).toList();
+  // (a "rest" on top of a note is a misread mark — a finger number)
+  final rests = ev
+      .where((e) =>
+  e.isRest &&
+      !notes.any((n) => (n.x - e.x).abs() <= 0.6 * sp))
+      .toList();
+  // Stems up and down at the same place = two voices; stems that only
+  // turn with the pitch of one line never meet like that.
+  var together = false;
+  for (final a in up) {
+    for (final b in down) {
+      if ((a.x - b.x).abs() <= 0.8 * sp) together = true;
+    }
+  }
+  final voices = <List<OmrEvent>>[];
+  if (together) {
+    voices
+      ..add(up)
+      ..add(down);
+  } else if (up.isNotEmpty || down.isNotEmpty) {
+    voices.add([...up, ...down]..sort((a, b) => a.x.compareTo(b.x)));
+  }
+  if (bare.isNotEmpty) {
+    if (voices.isEmpty) {
+      voices.add(bare);
+    } else {
+      voices.add(bare);
+    }
+  }
+  if (voices.isEmpty) return [rests];
+  if (voices.length == 1) {
+    return [
+      [...voices.first, ...rests]..sort((a, b) => a.x.compareTo(b.x))
     ];
   }
+  int written(List<OmrEvent> v) =>
+      v.fold<int>(0, (s, e) => s + math.max(0, e.duration));
+  for (final r in rests) {
+    // The voice of the note right after the rest (the rest starts a
+    // group of that voice) — else the voice with the least music.
+    List<OmrEvent>? best;
+    double bestDx = 4 * sp;
+    for (final v in voices) {
+      for (final n in v) {
+        if (n.isRest) continue;
+        final dx = n.x - r.x;
+        if (dx > 0 && dx < bestDx) {
+          bestDx = dx;
+          best = v;
+        }
+      }
+    }
+    if (best == null) {
+      best = voices.first;
+      for (final v in voices) {
+        if (written(v) < written(best!)) best = v;
+      }
+    }
+    best!.add(r);
+  }
+  for (final v in voices) {
+    v.sort((a, b) => a.x.compareTo(b.x));
+  }
+  return voices;
+}
+
+/// Start time (1/(128 × [_tupletScale]) from the bar line) of every
+/// event of every voice ([tracks]) of a measure. A voice whose
+/// durations fill the measure exactly is placed note after note. The
+/// other voices' notes follow the note before them in their voice
+/// (a sixteenth after a dotted eighth starts 3/4 into the beat, even
+/// when the eighth-note triplets of the other voice are close by), or,
+/// after a gap, take the start of the note right above / below them
+/// (notes under each other start together), else the time between such
+/// known points by their x position, snapped to the grid of their own
+/// length — so notes start where cells start.
+/// [meter] and [unit] are in 1/128ths; [x1] is the measure's end.
+List<List<int>> _trackOnsets(
+    List<List<OmrEvent>> tracks, double x1, double sp, int meter, int unit) {
   final meterS = meter * _tupletScale;
-  final result = <String, List<int>>{};
+  final result = List<List<int>?>.filled(tracks.length, null);
   final anchors = <List<double>>[]; // [x, t]
-  for (final hand in const ['hr', 'hl']) {
-    final ev = hands[hand]!;
+  for (int k = 0; k < tracks.length; k++) {
+    final ev = tracks[k];
     final total = ev.fold<int>(0, (s, e) => s + _effectiveDuration(e));
     if (ev.isNotEmpty && total == meterS) {
       int t = 0;
       final starts = <int>[];
       for (final e in ev) {
         starts.add(t);
-        anchors.add([e.x, t.toDouble()]);
+        if (!e.isRest) anchors.add([e.x, t.toDouble()]);
         t += _effectiveDuration(e);
       }
-      result[hand] = starts;
+      result[k] = starts;
     }
   }
-  final xs = [for (final ev in hands.values) for (final e in ev) e.x];
-  if (xs.isEmpty) return {'hr': [], 'hl': []};
+  final xs = [for (final ev in tracks) for (final e in ev) e.x];
+  if (xs.isEmpty) return [for (final _ in tracks) <int>[]];
   final xFirst = xs.reduce(math.min);
-  final xEnd = m.x1 - 0.8 * sp;
+  final xEnd = x1 - 0.8 * sp;
   final pts = [...anchors]..sort((a, b) => a[0].compareTo(b[0]));
   if (pts.isEmpty || pts.first[0] > xFirst + 0.5 * sp) pts.insert(0, [xFirst, 0]);
   pts.add([math.max(xEnd, pts.last[0] + 1), meterS.toDouble()]);
+  final unitS = unit * _tupletScale;
 
-  for (final hand in const ['hr', 'hl']) {
-    if (result.containsKey(hand)) continue;
-    final ev = hands[hand]!;
+  for (int k = 0; k < tracks.length; k++) {
+    if (result[k] != null) continue;
+    final ev = tracks[k];
     final starts = <int>[];
-    int prev = -1;
+    int prev = -1, prevLen = 0;
     for (final e in ev) {
       // A note of a tuplet starts on the grid of its own real length.
       final g = e.tuplet > 1
@@ -668,19 +815,27 @@ Map<String, List<int>> _measureOnsets(OmrMeasure m, int meter, int unit) {
             : left[1] + (e.x - left[0]) / (right[0] - left[0]) * (right[1] - left[1]);
         t = (tf / g).round() * g;
       }
+      // Right after the note before it in the same voice, unless the
+      // page clearly shows a gap (a rest not read).
+      if (prev >= 0) {
+        final seq = prev + prevLen;
+        final tol = math.min(prevLen, unitS) ~/ 2;
+        if (seq < meterS && (t - seq).abs() <= tol) t = seq;
+      }
       t = t.clamp(0, meterS - math.min(g, meterS)).toInt();
       if (t <= prev) t = prev + g < meterS ? prev + g : prev;
       starts.add(t);
       prev = t;
+      prevLen = _effectiveDuration(e);
     }
     // Ran out of room (the durations read were too long, or the
     // measure is a pickup): several notes would pile up on the same
-    // last position. Rather than stacking them there, place this hand's
-    // notes by their x position across the measure, on the finest grid
-    // (a 32nd), keeping their order.
+    // last position. Rather than stacking them there, place this
+    // voice's notes by their x position across the measure, on the
+    // finest grid (a 32nd), keeping their order.
     bool piled = false;
-    for (int k = 1; k < starts.length; k++) {
-      if (starts[k] <= starts[k - 1]) {
+    for (int i = 1; i < starts.length; i++) {
+      if (starts[i] <= starts[i - 1]) {
         piled = true;
         break;
       }
@@ -698,13 +853,13 @@ Map<String, List<int>> _measureOnsets(OmrMeasure m, int meter, int unit) {
       }
       // Use it only when it fits in the measure.
       if (byX.isEmpty || byX.last < meterS) {
-        result[hand] = byX;
+        result[k] = byX;
         continue;
       }
     }
-    result[hand] = starts;
+    result[k] = starts;
   }
-  return result;
+  return [for (final r in result) r!];
 }
 
 /// Repairs misread beam counts in one hand of a measure so that it
@@ -764,67 +919,7 @@ void _fitBeamCounts(List<OmrEvent> ev, int meter) {
   if (total(work) != meter) return;
   for (int i = 0; i < ev.length; i++) {
     if (work[i] != ev[i].duration) {
-      final e = ev[i];
-      ev[i] = OmrEvent(e.x, work[i], e.notes,
-          arpeggio: e.arpeggio, tuplet: e.tuplet, top: e.top, bottom: e.bottom)
-        ..tupletPrinted = e.tupletPrinted;
-    }
-  }
-}
-
-/// In a beat that holds triplet notes (in either hand), the other notes
-/// starting inside that beat are put on the triplet grid too — e.g. the
-/// dotted eighth + sixteenth over triplets of the Moonlight Sonata: the
-/// sixteenth goes with the last note of the triplet (written d4:3 +
-/// d8:3), as it is played. Without this the beat needs 12 columns in
-/// the app instead of 3. [onsets] (1/(128 × [_tupletScale])) and the
-/// events of [m] are changed in place; [unit] is the beat in 1/128ths.
-void _alignToTriplets(OmrMeasure m, Map<String, List<int>> onsets, int unit) {
-  final beatS = unit * _tupletScale;
-  final third = beatS ~/ 3;
-  if (third * 3 != beatS) return;
-  // Beats with a triplet note in them.
-  final tripletBeats = <int>{};
-  for (final hand in const ['hr', 'hl']) {
-    final ev = m.hands[hand] ?? const <OmrEvent>[];
-    final st = onsets[hand] ?? const <int>[];
-    for (int i = 0; i < ev.length && i < st.length; i++) {
-      if (ev[i].tuplet == 3) tripletBeats.add(st[i] ~/ beatS);
-    }
-  }
-  if (tripletBeats.isEmpty) return;
-  for (final hand in const ['hr', 'hl']) {
-    final ev = m.hands[hand];
-    final st = onsets[hand];
-    if (ev == null || st == null) continue;
-    for (int i = 0; i < ev.length && i < st.length; i++) {
-      final e = ev[i];
-      if (e.tuplet > 1 || e.duration <= 0) continue;
-      final beat = st[i] ~/ beatS;
-      if (!tripletBeats.contains(beat)) continue;
-      final f = st[i] - beat * beatS; // position inside the beat
-      final len = _effectiveDuration(e);
-      final end = f + len;
-      if (f % third == 0 && (end % third == 0 || end >= beatS)) continue;
-      // Nearest triplet column (3/4 of the beat → the last one).
-      final ns = ((f / third).round() * third).clamp(0, 2 * third).toInt();
-      int newLen;
-      if (end >= beatS) {
-        newLen = len + (f - ns); // keep its end
-      } else {
-        int ne = ((end / third).round() * third).clamp(third, 3 * third).toInt();
-        if (ne <= ns) ne = ns + third;
-        newLen = ne - ns;
-      }
-      st[i] = beat * beatS + ns;
-      // A length of 1 or 2 triplet notes is written as a triplet note
-      // (2/3 of its written length); a whole beat or more stays plain.
-      if (newLen % beatS != 0 && newLen % third == 0) {
-        final written = newLen * 3 ~/ 2 ~/ _tupletScale;
-        ev[i] = OmrEvent(e.x, written, e.notes,
-            arpeggio: e.arpeggio, tuplet: 3, top: e.top, bottom: e.bottom)
-          ..tupletPrinted = e.tupletPrinted;
-      }
+      ev[i] = ev[i].withDuration(work[i]);
     }
   }
 }
@@ -858,17 +953,113 @@ void _settleTuplets(List<OmrEvent> ev, int meter, {bool allowUnmarked = true}) {
   if (ev.any((e) => e.tuplet > 1)) {
     final r = real();
     if (r == target) return;
-    if (written == target || (written - target).abs() < (r - target).abs()) {
-      for (final e in ev) {
-        e.tuplet = 1;
+    // The numbers read do not make the voice add up: a fingering "3",
+    // or a number given to the neighbouring notes. Try again without
+    // them; keep them only when that is no better.
+    final saved = [for (final e in ev) e.tuplet];
+    for (final e in ev) {
+      e.tuplet = 1;
+    }
+    if (written == target) return;
+    if (written > target && _groupTriplets(ev, target)) return;
+    if ((r - target).abs() < (written - target).abs()) {
+      for (int i = 0; i < ev.length; i++) {
+        ev[i].tuplet = saved[i];
       }
     }
     return;
   }
+  if (written == target) return;
   // Triplets without a printed number only once the piece has had
-  // printed ones (otherwise a too-long measure is a reading mistake,
-  // not a triplet).
-  if (written <= target || !allowUnmarked) return;
+  // printed ones (otherwise a measure that does not add up is a
+  // reading mistake, not a triplet) — or when the voice is nothing but
+  // even notes, a multiple of three, adding up to 3/2 of the measure:
+  // triplets all through.
+  final d0 = ev.first.duration;
+  final uniform = ev.every((e) => !e.isRest && e.duration == d0);
+  final even = ev.length % 3 == 0 && uniform && written * 2 == target * 3;
+  if (!allowUnmarked && !even) return;
+  // In a piece of triplets, a voice of notes in threes that are nearly
+  // all the same short length, which as triplets of that length fill
+  // the measure exactly: the odd ones out are misread beams.
+  if (ev.length % 3 == 0 && ev.length >= 6 && ev.every((e) => !e.isRest)) {
+    final count = <int, int>{};
+    for (final e in ev) {
+      count[e.duration] = (count[e.duration] ?? 0) + 1;
+    }
+    var d = d0;
+    for (final k in count.keys) {
+      if (count[k]! > count[d]!) d = k;
+    }
+    if (d <= 16 &&
+        count[d]! * 3 >= ev.length * 2 &&
+        ev.length * d * _tupletScale * 2 ~/ 3 == target) {
+      for (int i = 0; i < ev.length; i++) {
+        ev[i] = ev[i].withDuration(d, tuplet: 3);
+      }
+      return;
+    }
+  }
+  // In a piece of triplets, every run of equal short notes in threes
+  // is triplets (the voice may go on in the other staff, so it need
+  // not fill the measure) — when that fits in the measure.
+  final runs = _tripletRuns(ev);
+  int realWith(Set<int> idx) {
+    int t = 0;
+    for (int i = 0; i < ev.length; i++) {
+      final e = ev[i];
+      t += idx.contains(i) ? e.duration * _tupletScale * 2 ~/ 3 : e.duration * _tupletScale;
+    }
+    return t;
+  }
+
+  final runsReal = realWith(runs);
+  if (runs.isNotEmpty && (runsReal == target || (uniform && runsReal <= target))) {
+    for (final i in runs) {
+      ev[i].tuplet = 3;
+    }
+    return;
+  }
+  if (written > target && _groupTriplets(ev, target)) return;
+  if (runs.isNotEmpty && runsReal <= target) {
+    for (final i in runs) {
+      ev[i].tuplet = 3;
+    }
+  }
+}
+
+/// Indexes of the notes of [ev] in runs of equal eighths (or shorter)
+/// whose length is a multiple of three.
+Set<int> _tripletRuns(List<OmrEvent> ev) {
+  final out = <int>{};
+  int i = 0;
+  while (i < ev.length) {
+    final d = ev[i].duration;
+    int j = i;
+    // (a rest of the same length can be one of the three)
+    while (j < ev.length && ev[j].duration == d) {
+      j++;
+    }
+    if (j == i) {
+      i++;
+      continue;
+    }
+    final hasNote = ev.sublist(i, j).any((e) => !e.isRest);
+    if (d > 0 && d <= 16 && hasNote && (j - i) % 3 == 0) {
+      for (int k = i; k < j; k++) {
+        out.add(k);
+      }
+    }
+    i = j;
+  }
+  return out;
+}
+
+/// Makes groups of 3 equal notes (from the start of [ev]) triplets
+/// until the voice adds up to [target]; true when it does (otherwise
+/// nothing is changed).
+bool _groupTriplets(List<OmrEvent> ev, int target) {
+  int real() => ev.fold<int>(0, (s, e) => s + _effectiveDuration(e));
   final marked = <OmrEvent>[];
   for (int i = 0; i + 3 <= ev.length;) {
     final g = ev.sublist(i, i + 3);
@@ -880,7 +1071,7 @@ void _settleTuplets(List<OmrEvent> ev, int meter, {bool allowUnmarked = true}) {
       marked.addAll(g);
       i += 3;
       final r = real();
-      if (r == target) return;
+      if (r == target) return true;
       if (r < target) break;
     } else {
       i++;
@@ -889,6 +1080,7 @@ void _settleTuplets(List<OmrEvent> ev, int meter, {bool allowUnmarked = true}) {
   for (final e in marked) {
     e.tuplet = 1;
   }
+  return false;
 }
 
 /// Small upright marks near staff [st] between [x0] and [x1] that can
@@ -947,6 +1139,8 @@ void _markTuplets(List<_Comp> numerals, List<OmrEvent> events, double sp) {
         final d = g.first.duration;
         if (d <= 0 || d > 64) continue;
         if (g.any((e) => e.tuplet > 1 || e.duration != d)) continue;
+        // (one voice: the stems all the same way)
+        if (g.any((e) => e.stemDir != g.first.stemDir)) continue;
         final mid = (g.first.x + g.last.x) / 2 + 0.6 * sp;
         if ((mid - cx).abs() > 1.2 * sp) continue;
         if (g.last.x - g.first.x > k * 6 * sp) continue;
@@ -965,6 +1159,7 @@ void _markTuplets(List<_Comp> numerals, List<OmrEvent> events, double sp) {
         continue;
       }
       if (a.duration != 2 * b.duration && b.duration != 2 * a.duration) continue;
+      if (a.stemDir != b.stemDir) continue;
       final mid = (a.x + b.x) / 2 + 0.6 * sp;
       if ((mid - cx).abs() > 1.5 * sp) continue;
       if (!near([a, b], cy)) continue;
@@ -1080,10 +1275,24 @@ String omrMeasuresToTranscription(
       bool scaleHasAccidentals = false,
       List<int>? timeSignature,
     }) {
+  // A key read differently in the two staves of a system, while one of
+  // them (or the earlier systems) says the key goes on, is a misread
+  // sign: the key goes on.
+  int? known;
+  final checked = <OmrMeasure>[];
+  for (final m in allMeasures) {
+    var k = m.key;
+    if (k != null && known != null && k != known && !m.keySure) k = null;
+    if (k != null) known = k;
+    checked.add(k == m.key
+        ? m
+        : OmrMeasure(m.x0, m.x1, m.spacing, m.hands,
+        repeatStart: m.repeatStart, repeatEnd: m.repeatEnd, key: null));
+  }
   // A key change on an empty "measure" moves on to the next one.
   final measures = <OmrMeasure>[];
   int? pendingKey;
-  for (final m in allMeasures) {
+  for (final m in checked) {
     if (m.isEmpty) {
       pendingKey = m.key ?? pendingKey;
       continue;
@@ -1120,15 +1329,51 @@ String omrMeasuresToTranscription(
   final String firstScale =
   auto ? ((scales.isNotEmpty ? scales.first : null) ?? 'do major') : scaleName!;
 
+  // The voices of each hand of each measure (see [_splitVoices]).
+  final voicesOf = [
+    for (final m in measures)
+      {
+        for (final hand in const ['hr', 'hl'])
+          hand: _splitVoices(m.hands[hand] ?? const <OmrEvent>[], m.spacing)
+      }
+  ];
   final totals = <int>[];
-  for (final m in measures) {
-    for (final hand in const ['hr', 'hl']) {
-      final ev = m.hands[hand] ?? const <OmrEvent>[];
-      // A whole-measure rest says nothing about the meter.
-      if (ev.isNotEmpty &&
-          ev.every((e) => e.duration > 0) &&
-          !ev.any((e) => e.tuplet > 1)) {
-        totals.add(ev.fold<int>(0, (s, e) => s + e.duration));
+  for (int mi = 0; mi < measures.length; mi++) {
+    final hv = voicesOf[mi];
+    for (final hand in hv.keys) {
+      final voices = hv[hand]!;
+      // One voice: the whole hand, as written. Several: the fullest
+      // voice that is not a run of triplets.
+      final hevs = voices.length == 1 ? voices : <List<OmrEvent>>[];
+      if (voices.length > 1) {
+        List<OmrEvent>? best;
+        int bestT = -1;
+        for (final ev in voices) {
+          final evenThrees = ev.length >= 6 &&
+              ev.length % 3 == 0 &&
+              ev.every((e) => !e.isRest && e.duration == ev.first.duration);
+          if (evenThrees) continue;
+          final t = ev.fold<int>(0, (s, e) => s + math.max(0, e.duration));
+          if (t > bestT) {
+            bestT = t;
+            best = ev;
+          }
+        }
+        if (best != null) hevs.add(best);
+      }
+      for (final ev in hevs) {
+        // A whole-measure rest says nothing about the meter; nor does a
+        // run of even notes in threes (triplets with no number printed).
+        final evenThrees = ev.length >= 6 &&
+            ev.length % 3 == 0 &&
+            ev.every((e) => !e.isRest && e.duration == ev.first.duration);
+        if (ev.isNotEmpty &&
+            !evenThrees &&
+            ev.any((e) => !e.isRest) &&
+            ev.every((e) => e.duration > 0) &&
+            !ev.any((e) => e.tuplet > 1)) {
+          totals.add(ev.fold<int>(0, (s, e) => s + e.duration));
+        }
       }
     }
   }
@@ -1190,17 +1435,43 @@ String omrMeasuresToTranscription(
       currentScale = scales[i]!;
       out.writeln(currentScale);
     }
+    // Each voice is settled (beams, triplets) and placed on its own.
+    final tracks = <List<OmrEvent>>[];
+    final trackHand = <String>[];
     for (final hand in const ['hr', 'hl']) {
-      final hev = m.hands[hand];
-      if (hev != null) _fitBeamCounts(hev, meter);
-      final ev = m.hands[hand] ?? <OmrEvent>[];
-      _settleTuplets(ev, meter, allowUnmarked: printedTupletSeen);
-      if (ev.any((e) => e.tuplet > 1 && e.tupletPrinted)) {
-        printedTupletSeen = true;
+      // A voice that holds a measure's worth of notes and, besides,
+      // a run of short notes in threes (stems the same way): the run is
+      // a second voice — the triplets going on under a melody.
+      final hv = voicesOf[i][hand]!;
+      for (int vi = 0; vi < hv.length; vi++) {
+        final v = hv[vi];
+        if (v.any((e) => e.duration <= 0)) continue;
+        final written = v.fold<int>(0, (s, e) => s + e.duration);
+        if (written <= meter) continue;
+        final run = _tripletRuns(v);
+        if (run.isEmpty || run.length == v.length) continue;
+        final rest = [for (int k = 0; k < v.length; k++) if (!run.contains(k)) v[k]];
+        if (rest.fold<int>(0, (s, e) => s + e.duration) != meter) continue;
+        hv[vi] = rest;
+        hv.add([for (final k in run.toList()..sort()) v[k]]);
+      }
+      for (final v in voicesOf[i][hand]!) {
+        for (int k = 0; k < v.length; k++) {
+          if (v[k].duration == OmrEvent.wholeMeasure) {
+            v[k] = OmrEvent(v[k].x, meter, v[k].notes);
+          }
+        }
+        _fitBeamCounts(v, meter);
+        _settleTuplets(v, meter, allowUnmarked: printedTupletSeen);
+        if (v.any((e) => e.tuplet > 1 && e.tupletPrinted)) {
+          printedTupletSeen = true;
+        }
+        tracks.add(v);
+        trackHand.add(hand);
       }
     }
-    final onsets = _measureOnsets(m, meter, unit);
-    _alignToTriplets(m, onsets, unit);
+    final trackStarts =
+    _trackOnsets(tracks, m.x1, m.spacing, meter, unit);
     final keyHasAccidentals = auto
         ? currentScale != 'do major' && currentScale != 'la minor'
         : scaleHasAccidentals;
@@ -1208,19 +1479,26 @@ String omrMeasuresToTranscription(
     final signs = [if (m.repeatStart) '|:', if (m.repeatEnd) ':|'];
     if (signs.isNotEmpty) out.writeln(signs.join(' '));
     for (final hand in const ['hr', 'hl']) {
-      final ev = [
-        for (final e in m.hands[hand] ?? const <OmrEvent>[])
-          e.duration == OmrEvent.wholeMeasure
-              ? OmrEvent(e.x, meter, e.notes)
-              : e
-      ];
-      if (!ev.any((e) => !e.isRest)) continue;
+      // The notes of all voices of this hand, in time order.
+      final placed = <(int, OmrEvent)>[];
+      for (int k = 0; k < tracks.length; k++) {
+        if (trackHand[k] != hand) continue;
+        for (int ei = 0; ei < tracks[k].length; ei++) {
+          placed.add((trackStarts[k][ei], tracks[k][ei]));
+        }
+      }
+      placed.sort((a, b) =>
+      a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.x.compareTo(b.$2.x));
+      if (!placed.any((p) => !p.$2.isRest)) continue;
+      // The same note found twice (in two voices) is written once.
+      String sig((int, OmrEvent) p) =>
+          '${p.$1}|${p.$2.duration}|${p.$2.tuplet}|'
+              '${(p.$2.notes.map((n) => n.position).toList()..sort()).join(',')}';
+      final seen = <String>{};
+      placed.retainWhere((p) => p.$2.isRest || seen.add(sig(p)));
       final toks = <String>[hand];
       final carried = <String, String>{};
-      final starts = onsets[hand]!;
-      for (int ei = 0; ei < ev.length; ei++) {
-        final e = ev[ei];
-        final int t = starts[ei];
+      for (final (t, e) in placed) {
         if (e.isRest) {
           // A rest only takes up time; the beats of the notes say it.
           continue;
@@ -1248,7 +1526,8 @@ String omrMeasuresToTranscription(
           } else if (acc.isNotEmpty) {
             carried[n.position] = acc;
           }
-          notes.add('l${n.position}$acc'); // "l" = line position
+          final code = 'l${n.position}$acc'; // "l" = line position
+          if (!notes.contains(code)) notes.add(code);
         }
         // A note of a tuplet: ":3" after its written length.
         // Never longer than what is left of the measure (a whole note
@@ -2069,6 +2348,9 @@ bool _stemThrough(List<List<double>> stems, double x0, double x1, double y0, dou
 /// Where the parts of a staff's header are (see [_staffHeaderEnd]).
 class _HeaderInfo {
   double? clefEnd;
+
+  /// The clef at the start: true treble, false bass (null: not found).
+  bool? treble;
   double? timeX;
   double? end;
 }
@@ -2089,7 +2371,42 @@ double _staffHeaderEnd(_CompIndex index, _Staff st, double xStart, double sp,
       .where((k) => k[3] - k[2] + 1 >= 2.5 * sp && k[1] - k[0] + 1 >= 1.0 * sp)
       .toList();
   if (clef.isEmpty) return xStart;
-  double end = clef.map((k) => k[1]).reduce(math.max).toDouble();
+  // A treble clef reaches well above and below the staff; a bass clef
+  // is about three spaces tall.
+  final clefH = clef.map((k) => k[3] - k[2] + 1).reduce(math.max);
+  info?.treble = clefH >= 4.6 * sp;
+  // A flat looks like a small note: a bowl with a short stroke. Only
+  // full-length stems are notes here.
+  stems = [for (final st in stems) if (st[2] - st[1] >= 3.3 * sp) st];
+  // (and the bowl of a flat, narrower than a half note's head, is not
+  // a half note)
+  heads = [
+    for (final hd in heads)
+      if ((hd.stem == null || hd.stem!.len >= 3.3 * sp) &&
+          (hd.filled || hd.x1 - hd.x0 >= 1.15 * sp) &&
+          hd.x1 - hd.x0 >= 1.05 * sp)
+        hd
+  ];
+  // (stems of those notes only — a flat's stroke is no stem)
+  stems = [
+    for (final hd in heads)
+      if (hd.stem != null)
+        [
+          hd.stem!.x.toDouble(),
+          math.min(hd.cy, hd.stem!.end.toDouble()),
+          math.max(hd.cy, hd.stem!.end.toDouble()),
+        ]
+  ];
+  // The clef itself: the parts starting at its left edge (and a bass
+  // clef's dots) — a key signature's signs touching or overlapping the
+  // clef's curl in x are not part of it.
+  final clefX0 = clef.map((k) => k[0]).reduce(math.min);
+  double end = clefX0.toDouble();
+  for (final c in near) {
+    final startsClef = c.x0 <= clefX0 + 1.0 * sp;
+    final dot = c.h <= 0.7 * sp && c.w <= 0.7 * sp && c.x0 <= clefX0 + 3.5 * sp;
+    if (startsClef || dot) end = math.max(end, c.x1.toDouble());
+  }
   info?.clefEnd = end;
   // (a key signature's sharps reach well above the staff)
   final others = index.comps
@@ -2109,8 +2426,9 @@ double _staffHeaderEnd(_CompIndex index, _Staff st, double xStart, double sp,
       // e.g. the three sharps of A major. Accepted when the group is
       // a run of signs (no notehead or stem in it) about as wide as
       // its signs.
+      // (a sign with one stroke found, '?', counts here too)
       final signs = _keySignList(
-          nos, st, gx0 - 0.1 * sp, gx1 + 0.1 * sp, sp);
+          nos, st, gx0 - 0.1 * sp, gx1 + 0.1 * sp, sp, withLoose: true);
       final width = gx1 - gx0 + 1;
       final isSignRun = signs.length >= 2 &&
           width <= 7.5 * sp &&
@@ -2143,7 +2461,9 @@ double _staffHeaderEnd(_CompIndex index, _Staff st, double xStart, double sp,
     if (isTime && info != null && info.timeX == null) info.timeX = gx0.toDouble();
     if (!isTime) {
       // A note (with its stem) ends the header.
-      if (_stemThrough(stems, gx0 - 1.0, gx1 + 1.0, gy0.toDouble(), gy1.toDouble())) break;
+      if (_stemThrough(stems, gx0 - 1.0, gx1 + 1.0, gy0.toDouble(), gy1.toDouble())) {
+        break;
+      }
       // An accidental right before a note belongs to the note.
       // (only real noteheads count: a "whole note" found inside a
       // time-signature digit must not stop the header)
@@ -2162,6 +2482,116 @@ double _staffHeaderEnd(_CompIndex index, _Staff st, double xStart, double sp,
   return end + 0.2 * sp;
 }
 
+/// Number of white regions of at least [minArea] pixels enclosed by
+/// black inside the box [x0]..[x1] × [y0]..[y1] (the loops of a treble
+/// clef; strokes, stems and beams have none).
+int _enclosedHoles(_Bin img, int x0, int y0, int x1, int y1, double minArea) {
+  x0 = math.max(0, x0);
+  y0 = math.max(0, y0);
+  x1 = math.min(img.w - 1, x1);
+  y1 = math.min(img.h - 1, y1);
+  final w = x1 - x0 + 1, h = y1 - y0 + 1;
+  if (w <= 2 || h <= 2) return 0;
+  final seen = Uint8List(w * h);
+  int count = 0;
+  for (int sy = 0; sy < h; sy++) {
+    for (int sx = 0; sx < w; sx++) {
+      final i0 = sy * w + sx;
+      if (seen[i0] != 0 || img.at(x0 + sx, y0 + sy)) continue;
+      // Flood the white region; it is enclosed if it never reaches the
+      // box's edge.
+      final stack = <int>[i0];
+      seen[i0] = 1;
+      int area = 0;
+      bool edge = false;
+      while (stack.isNotEmpty) {
+        final i = stack.removeLast();
+        final x = i % w, y = i ~/ w;
+        area++;
+        if (x == 0 || y == 0 || x == w - 1 || y == h - 1) edge = true;
+        for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+          final nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          final j = ny * w + nx;
+          if (seen[j] != 0 || img.at(x0 + nx, y0 + ny)) continue;
+          seen[j] = 1;
+          stack.add(j);
+        }
+      }
+      if (!edge && area >= minArea) count++;
+    }
+  }
+  return count;
+}
+
+/// Clefs written in the middle of staff [st] (a change of clef) between
+/// [x0] and [x1]: [x where it starts, 1 treble / 0 bass] each. A bass
+/// clef is a curl about three spaces tall hanging from the top line
+/// with its two dots right of it, either side of the second line from
+/// the top; a treble clef a tall shape reaching above and below the
+/// staff. Shapes with a notehead and a stem in them are notes.
+List<List<double>> _clefChanges(_CompIndex index, _Staff st, double x0, double x1,
+    double sp, List<_Head> heads) {
+  final out = <List<double>>[];
+  final xm = (x0 + x1) / 2;
+  final top = _lineY(st, 0, xm), bot = _lineY(st, 4, xm);
+  final band = index.comps
+      .where((c) =>
+  c.x0 >= x0 &&
+      c.x1 <= x1 &&
+      c.y1 >= top - 3 * sp &&
+      c.y0 <= bot + 3 * sp &&
+      c.w <= 3.2 * sp &&
+      c.h <= 8 * sp)
+      .toList();
+  final dots = band
+      .where((c) => c.w <= 0.6 * sp && c.h <= 0.6 * sp && c.area >= 0.08 * sp * sp)
+      .toList();
+  final big = band.where((c) => c.h > 0.6 * sp || c.w > 0.6 * sp).toList();
+  for (final k in _clustersByX(big)) {
+    final kx0 = k[0].toDouble(), kx1 = k[1].toDouble();
+    final ky0 = k[2].toDouble(), ky1 = k[3].toDouble();
+    final w = kx1 - kx0 + 1, h = ky1 - ky0 + 1;
+    final t = _lineY(st, 0, kx0), b = _lineY(st, 4, kx0);
+    // Not (part of) a note: no notehead in it, no stem through it.
+    if (heads.any((hd) {
+      if (hd.stem == null) return false;
+      final inBox = kx0 - 0.4 * sp <= hd.cx && hd.cx <= kx1 + 0.4 * sp &&
+          ky0 <= hd.cy && hd.cy <= ky1;
+      final sx = hd.stem!.x;
+      final sy0 = math.min(hd.cy, hd.stem!.end.toDouble());
+      final sy1 = math.max(hd.cy, hd.stem!.end.toDouble());
+      final stemIn = kx0 - 0.2 * sp <= sx && sx <= kx1 + 0.2 * sp && sy0 <= ky1 && sy1 >= ky0;
+      return inBox || stemIn;
+    })) {
+      continue;
+    }
+    final fill = k[4] / (w * h);
+    if (h >= 1.8 * sp && h <= 3.8 * sp && w >= 1.2 * sp && w <= 3.0 * sp &&
+        (ky0 - t).abs() <= 0.8 * sp && ky1 <= t + 3.6 * sp) {
+      // Bass clef: the two dots, one each side of the second line.
+      final l1 = t + (b - t) / 4;
+      final near = dots.where((d) =>
+      d.x0 >= kx1 - 0.2 * sp &&
+          d.x0 <= kx1 + 1.4 * sp &&
+          (d.y0 + d.y1) / 2 >= t &&
+          (d.y0 + d.y1) / 2 <= t + 2.0 * sp);
+      final above = near.any((d) => (d.y0 + d.y1) / 2 < l1);
+      final below = near.any((d) => (d.y0 + d.y1) / 2 > l1);
+      if (above && below) out.add([kx0, 0, kx1 + 1.4 * sp]);
+      continue;
+    }
+    if (h >= 4.0 * sp && h <= 8 * sp && w >= 1.0 * sp && w <= 2.8 * sp &&
+        ky0 <= t - 0.2 * sp && ky1 >= b - 0.5 * sp && fill >= 0.12 && fill <= 0.5 &&
+        index.nos != null &&
+        _enclosedHoles(index.nos!, k[0], k[2], k[1], k[3], 0.5 * sp * sp) >= 1) {
+      out.add([kx0, 1, kx1]);
+    }
+  }
+  out.sort((a, b) => a[0].compareTo(b[0]));
+  return out;
+}
+
 // =====================================================================
 // Key signatures
 // =====================================================================
@@ -2171,12 +2601,28 @@ double _staffHeaderEnd(_CompIndex index, _Staff st, double xStart, double sp,
 /// [x, top, bottom] each. An accidental's stroke is at most about 3
 /// spaces long; a longer one is a bar line or a stem.
 List<List<double>> _verticalStrokes(
-    _Bin nos, double xa, double xb, double y0, double y1, double sp) {
+    _Bin nos, double xa, double xb, double y0, double y1, double sp,
+    [List<double> lineYs = const []]) {
   final x0 = math.max(0, xa.floor()), x1 = math.min(nos.w - 1, xb.floor());
   final ya = math.max(0, y0.floor()), yb = math.min(nos.h - 1, y1.floor());
   final strokes = <List<int>>[]; // [first x, last x, top, bottom]
+  // A staff line erased across a stroke cuts it in two: runs of a
+  // column separated by about a line's thickness, where a staff line
+  // ([lineYs]) ran, are one stroke.
+  final gapMax = math.max(2, (0.3 * sp).round());
   for (int x = x0; x <= x1; x++) {
+    final runs = <List<int>>[];
     for (final r in _columnRunsAt(nos, x, ya, yb)) {
+      final gapTop = runs.isEmpty ? 0 : runs.last[0] + runs.last[1];
+      if (runs.isNotEmpty &&
+          r[0] - gapTop <= gapMax &&
+          lineYs.any((ly) => gapTop - 2 <= ly && ly <= r[0] + 2)) {
+        runs.last[1] = r[0] + r[1] - runs.last[0];
+      } else {
+        runs.add([r[0], r[1]]);
+      }
+    }
+    for (final r in runs) {
       if (r[1] < 1.3 * sp) continue;
       final t = r[0], b = r[0] + r[1] - 1;
       List<int>? joined;
@@ -2197,7 +2643,7 @@ List<List<double>> _verticalStrokes(
   }
   final out = [
     for (final s in strokes)
-      if (s[1] - s[0] + 1 <= 0.3 * sp && s[3] - s[2] <= 3.2 * sp)
+      if (s[1] - s[0] + 1 <= 0.3 * sp && s[3] - s[2] <= 3.5 * sp)
         [(s[0] + s[1]) / 2, s[2].toDouble(), s[3].toDouble()]
   ];
   out.sort((a, b) => a[0].compareTo(b[0]));
@@ -2233,11 +2679,13 @@ class _KeySign {
 /// has two level strokes, a natural two strokes of which the left goes
 /// up higher and the right down lower, a flat one stroke with a bowl at
 /// the bottom right.
-List<_KeySign> _keySignList(_Bin nos, _Staff st, double xa, double xb, double sp) {
+List<_KeySign> _keySignList(_Bin nos, _Staff st, double xa, double xb, double sp,
+    {bool withLoose = false}) {
   if (xb - xa < 0.4 * sp) return const [];
   final xm = (xa + xb) / 2;
   final top = _lineY(st, 0, xm), bot = _lineY(st, 4, xm);
-  final strokes = _verticalStrokes(nos, xa, xb, top - 1.6 * sp, bot + 1.0 * sp, sp);
+  final strokes = _verticalStrokes(nos, xa, xb, top - 1.6 * sp, bot + 1.0 * sp, sp,
+      [for (int k = 0; k < 5; k++) _lineY(st, k, xm)]);
   final signs = <_KeySign>[];
   final used = <int>{};
   for (int i = 0; i < strokes.length; i++) {
@@ -2266,9 +2714,112 @@ List<_KeySign> _keySignList(_Bin nos, _Staff st, double xa, double xb, double sp
     final above = _inkMean(nos, xr0, t.floor(), xr1, (t + 0.6 * sp).floor() - 1);
     if (bowl >= 0.12 && above < 0.12) {
       signs.add(_KeySign(x + 0.3 * sp, '-', t, b));
+    } else if (withLoose) {
+      // One stroke of a sign whose other stroke was not found ('?').
+      signs.add(_KeySign(x, '?', t, b));
     }
   }
   return signs;
+}
+
+/// Steps (half spaces, downwards positive) from each sign of a key
+/// signature to the next: sharps F C G D A E B, flats B E A D G C F —
+/// the same in both clefs.
+const _sharpSteps = [3, -4, 3, 3, -4, 3];
+const _flatSteps = [-3, 4, -3, 4, -3, 4];
+
+/// [sharps, flats, naturals] of a key signature read at the start of a
+/// staff, counting only signs that sit where the next sign of a key
+/// signature goes (so the accidental of the first note does not count
+/// as one more). A sign missed in the middle (its neighbours are still
+/// in place, a sign's width further apart) is counted all the same.
+List<int> _patternCounts(List<_KeySign> all, double sp) {
+  final raw = _signCounts(all);
+  // Only naturals: the old key is cancelled (C major / A minor).
+  if (raw[0] == 0 && raw[1] == 0) return raw;
+  final sharps = raw[0] + raw[2] >= raw[1];
+  final steps = sharps ? _sharpSteps : _flatSteps;
+  final kind = sharps ? '+' : '-';
+  if (!sharps) {
+    // Flats: one stroke each, evenly spaced (their bowls are too small
+    // to place them reliably) — count the even run of strokes.
+    final xs = [
+      for (final k in all)
+        if (k.kind == '-' || k.kind == '?') k.x
+    ]..sort();
+    if (xs.isEmpty) return const [0, 0, 0];
+    int n = 1;
+    double? pitch;
+    for (int i = 1; i < xs.length && n < 7; i++) {
+      final dx = xs[i] - xs[i - 1];
+      if (dx < 0.4 * sp) continue; // two pieces of one sign
+      if (pitch == null) {
+        if (dx > 1.6 * sp) break;
+        pitch = dx;
+      } else if (dx > 1.45 * pitch + 0.15 * sp || dx < 0.6 * pitch) {
+        break;
+      }
+      n++;
+    }
+    return [0, n, 0];
+  }
+  // A lone stroke ('?') counts as a sign only where one is due.
+  final signs = [
+    for (final k in all)
+      if (k.kind != '-' || !sharps) k
+  ];
+  // A flat's stroke found apart from its bowl ('?') may also start it.
+  if (!sharps && signs.isNotEmpty && signs.first.kind == '?') {
+    final f = signs.indexWhere((k) => k.kind == '-');
+    if (f > 0 && signs[f].x - signs.first.x <= 1.8 * sp) {
+      final steps0 = _flatSteps;
+      final y0 = signs.first.bottom - 0.5 * sp;
+      if ((signs[f].bottom - 0.5 * sp - (y0 + steps0[0] * 0.5 * sp)).abs() <= 0.5 * sp) {
+        signs[0] = _KeySign(signs.first.x, '-', signs.first.top, signs.first.bottom);
+      }
+    }
+  }
+  double yOf(_KeySign k) => k.kind == '-'
+      ? k.bottom - 0.5 * sp
+      : (k.top + k.bottom) / 2;
+  // The first real sign starts the signature.
+  final first = signs.indexWhere((k) => k.kind != '?');
+  if (first < 0) return const [0, 0, 0];
+  int n = 1;
+  var lastY = yOf(signs[first]);
+  var lastX = signs[first].x;
+  // A lone stroke just before it, where the sign before it is due: the
+  // first sign, with only one stroke found — this one is the second.
+  if (first > 0) {
+    final k = signs[first - 1];
+    final y = sharps ? (k.top + k.bottom) / 2 : k.bottom - 0.5 * sp;
+    if (signs[first].x - k.x <= 2.0 * sp &&
+        (y + steps[0] * 0.5 * sp - lastY).abs() <= 0.5 * sp) {
+      n = 2;
+    }
+  }
+  double pitch = 1.2 * sp; // distance from one sign to the next
+  for (int i = first + 1; i < signs.length && n <= steps.length; i++) {
+    final k = signs[i];
+    final dx = k.x - lastX;
+    if (k.kind == '?' && dx < 0.5 * sp) continue; // the same sign
+    final predicted = lastY + steps[n - 1] * 0.5 * sp;
+    final y = k.kind == '?'
+        ? (sharps ? (k.top + k.bottom) / 2 : k.bottom - 0.5 * sp)
+        : yOf(k);
+    // Signs of a key signature are evenly spaced.
+    if (dx > (n == 1 ? 2.0 * pitch + 0.6 * sp : 1.45 * pitch + 0.15 * sp)) break;
+    if ((y - predicted).abs() > 0.5 * sp) {
+      if (k.kind == '?') continue;
+      break;
+    }
+    if (k.kind != '?' && k.kind != kind && k.kind != 'x') break;
+    pitch = dx;
+    n++;
+    lastY = y;
+    lastX = k.kind == '?' ? k.x + 0.35 * sp : k.x;
+  }
+  return sharps ? [n, 0, 0] : [0, n, 0];
 }
 
 /// [sharps, flats, naturals] of a list of signs.
@@ -2602,10 +3153,24 @@ List<_Head> _findHollowHeads(_Bin bw, double sp, [_Bin? holesFrom]) {
     var iy = cy.round();
     // A head ON a staff line: its middle row is the line itself, so
     // measure across a row of the hole just above or below it.
-    for (final d in const [0, 1, -1, 2, -2, 3, -3]) {
+    // (a row of the hole itself: white over a good part of its width,
+    // not a speck in a staff line)
+    int whiteRun(int yy) {
+      int n = 0;
+      for (int x = ix; x >= 0 && !bw.at(x, yy) && n < sp; x--) {
+        n++;
+      }
+      for (int x = ix + 1; x < bw.w && !bw.at(x, yy) && n < sp; x++) {
+        n++;
+      }
+      return n;
+    }
+
+    for (final d in const [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
       final yy = iy + d;
       if (yy >= 0 && yy < bw.h && yy >= y0 && yy <= y1 && ix >= 0 && ix < bw.w &&
-          !bw.at(ix, yy)) {
+          !bw.at(ix, yy) &&
+          whiteRun(yy) >= 0.25 * sp) {
         iy = yy;
         break;
       }
@@ -2659,13 +3224,15 @@ List<_Head> _findHollowHeads(_Bin bw, double sp, [_Bin? holesFrom]) {
         if (x < 0 || x >= bw.w) continue;
         final y = cy.toInt();
         int u = 0, d = 0;
-        while (y - u - 1 >= 0 && bw.at(x, y - u - 1) && u < 7 * sp) {
+        while (y - u - 1 >= 0 && bw.at(x, y - u - 1) && u < 12 * sp) {
           u++;
         }
-        while (y + d + 1 < bw.h && bw.at(x, y + d + 1) && d < 7 * sp) {
+        while (y + d + 1 < bw.h && bw.at(x, y + d + 1) && d < 12 * sp) {
           d++;
         }
-        if (u + d > 6 * sp) return true;
+        // (a bar line of a piano system runs through both staves; the
+        // stem of a chord of an octave or two is shorter)
+        if (u + d > 10 * sp) return true;
       }
       return false;
     }
@@ -2799,10 +3366,18 @@ bool _isBeamPiece(_Bin nos, _Head h, List<_Head> heads, double sp) {
   for (final g in heads) {
     final gs = g.stem;
     if (identical(g, h) || gs == null || gs.dir == st.dir) continue;
+    // The other note's stem ends at this "head" — or nearly, when this
+    // one's own stem in turn runs right down (up) to that note's head.
+    final endsHere = (gs.end - h.cy).abs() <= 0.8 * sp ||
+        ((gs.end - h.cy).abs() <= 1.2 * sp && (st.end - g.cy).abs() <= 0.8 * sp);
     if ((gs.x - st.x).abs() <= 3 &&
-        (gs.end - h.cy).abs() <= 0.8 * sp &&
+        endsHere &&
         (g.cy - h.cy).abs() > 1.5 * sp) {
-      if (_verticalThickness(nos, h) < 0.95 * sp) return true;
+      final vt = _verticalThickness(nos, h);
+      if (vt < 0.95 * sp) return true;
+      // Both stems are one and the same, from this blob to that head:
+      // a blob much taller than a notehead is where beams meet it.
+      if (vt > 2.0 * sp && (st.end - g.cy).abs() <= 0.8 * sp) return true;
       if (_horizontalRun(nos, h) > _horizontalRun(nos, g) + 0.3 * sp) return true;
     }
   }
@@ -2917,6 +3492,56 @@ double _inkFraction(_Bin img, double cx, double cy, double w, double h) {
 /// A notehead at the stem's start end of a chord can be missed (pale,
 /// or squashed by a staff line in a photo). Looks a third beyond the
 /// last head for a solid head-sized blob that the stem reaches.
+/// More half notes of a chord that were not found by their hole (a
+/// head on ledger lines has its hole cut up by them): the stem of a
+/// chord runs from the far end through every head to the last one, so
+/// a stem going on past the last head found leads to another head.
+List<_Head> _extendHollowChord(_Bin bw, List<_Head> heads, _Stem stem, double sp) {
+  final found = <_Head>[];
+  // The head nearest the stem's near end (the bottom of a stem going up).
+  var last = heads.first;
+  for (final h in heads) {
+    if (stem.dir == -1 ? h.cy > last.cy : h.cy < last.cy) last = h;
+  }
+  final step = stem.dir == -1 ? 1 : -1; // away from the far end
+  var from = last.cy.round();
+  for (int guard = 0; guard < 4; guard++) {
+    int y = from, n = 0;
+    bool black(int yy) {
+      if (yy < 0 || yy >= bw.h) return false;
+      for (int x = stem.x - 1; x <= stem.x + 1; x++) {
+        if (x >= 0 && x < bw.w && bw.at(x, yy)) return true;
+      }
+      return false;
+    }
+
+    while (black(y + step) && n < 6 * sp) {
+      y += step;
+      n++;
+    }
+    if (n < 0.9 * sp || n >= 6 * sp) break;
+    // The stem joins the head a little past its middle.
+    final cy = y - step * 0.3 * sp;
+    // A head's worth of ink beside the stem there (left of a stem going
+    // up, right of one going down).
+    final hx0 = stem.dir == -1 ? stem.x - 1.4 * sp : stem.x + 1.0;
+    final hx1 = stem.dir == -1 ? stem.x - 1.0 : stem.x + 1.4 * sp;
+    int ink = 0, all = 0;
+    for (int yy = (cy - 0.45 * sp).round(); yy <= (cy + 0.45 * sp).round(); yy++) {
+      for (int x = hx0.round(); x <= hx1.round(); x++) {
+        if (x < 0 || x >= bw.w || yy < 0 || yy >= bw.h) continue;
+        all++;
+        if (bw.at(x, yy)) ink++;
+      }
+    }
+    if (all == 0 || ink / all < 0.3) break;
+    final h = _Head(hx0, hx1, (hx0 + hx1) / 2, cy, false)..stem = stem;
+    found.add(h);
+    from = cy.round();
+  }
+  return found;
+}
+
 List<_Head> _extendChord(_Bin nos, List<_Head> heads, _Stem stem, double sp) {
   final hs = [...heads];
   for (int i = 0; i < 2; i++) {

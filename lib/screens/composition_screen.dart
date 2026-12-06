@@ -832,81 +832,101 @@ class _CompositionScreenState extends State<CompositionScreen>
     ],
     [
       'MORE HELP',
-      "While Help Mode is on (the ? icon is red), tap any icon to see what it does. "
-          "Tap the ? icon again to turn Help Mode off and use the icons normally.",
+      "While this guide is open (the ? icon is red), tap any icon to see what it does. "
+          "'Close' or the ? icon closes the guide and the icons work normally again.",
     ],
   ];
 
-  void _showGuideDialog() {
+  /// The guide to the application, shown while Help Mode is on (the ?
+  /// icon red) as a panel on the RIGHT of the screen — not a pop-up —
+  /// so the icons of both columns stay visible and can be tapped: in
+  /// Help Mode a tap on an icon opens what it does (see _withHelp).
+  /// "Close" (or the ? icon) ends Help Mode.
+  Widget _guidePanel(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text(
-          'How to use Cellnotation',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
-        ),
-        content: SizedBox(
-          width: (size.width - 48).clamp(0.0, 700.0),
-          height: size.height * 0.65,
-          child: Scrollbar(
-            thumbVisibility: true,
-            child: ListView.separated(
-              padding: const EdgeInsets.only(right: 12),
-              itemCount: _guideSections.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 20),
-              itemBuilder: (_, i) {
-                final heading = _guideSections[i][0];
-                final text = _guideSections[i][1];
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${i + 1}. $heading',
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      text,
-                      style: const TextStyle(fontSize: 22, color: Colors.black),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-        actions: [
-          const Divider(thickness: 1.0),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+    // At most 940 wide.
+    final width = (size.width - 180).clamp(280.0, 940.0);
+    return Positioned(
+      right: 54,
+      top: 16,
+      bottom: 16,
+      width: width,
+      child: Material(
+        color: Colors.white,
+        elevation: 12,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text(
-                  'Close',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
+              const Text(
+                'How to use Cellnotation',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Tap any icon to see what it does.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 22, color: Colors.blue),
+              ),
+              const SizedBox(height: 12),
+              Expanded(
+                child: Scrollbar(
+                  thumbVisibility: true,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.only(right: 12),
+                    itemCount: _guideSections.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 20),
+                    itemBuilder: (_, i) {
+                      final heading = _guideSections[i][0];
+                      final text = _guideSections[i][1];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${i + 1}. $heading',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blue,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            text,
+                            style: const TextStyle(
+                                fontSize: 22, color: Colors.black),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const Divider(thickness: 1.0),
+              Center(
+                child: TextButton(
+                  onPressed: () => setState(() => _helpMode = false),
+                  child: const Text(
+                    'Close',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1475,9 +1495,8 @@ class _CompositionScreenState extends State<CompositionScreen>
                             setState(() {
                               _helpMode = !_helpMode;
                             });
-                            // Turning help mode on opens the guide
-                            // to the application.
-                            if (_helpMode) _showGuideDialog();
+                            // Help Mode on: the guide panel shows on
+                            // the right (see _guidePanel).
                             // No longer touches Lock Mode at all,
                             // per request — Help Mode is meant to
                             // be tried alongside actually editing
@@ -2568,6 +2587,10 @@ class _CompositionScreenState extends State<CompositionScreen>
                                       timeSignatureBeats:
                                       firstMeasure.timeSignature.beats,
                                       timeSignatureDenominator: denominator,
+                                      // Dynamics, crescendo / diminuendo
+                                      // and pedal: a "dy …" line per measure.
+                                      extraLines: controller.exportDynamicsLines(
+                                          from, to, beatMarker),
                                     );
                                     Future.delayed(Duration.zero, () {
                                       showDialog(
@@ -2787,26 +2810,32 @@ class _CompositionScreenState extends State<CompositionScreen>
                           }
                           return false;
                         },
-                        child: GridWidget(
-                          controller: controller,
-                          cellHeight: cellHeight,
-                          verticalScrollController: _gridVerticalController,
-                          horizontalScrollController: _gridHorizontalController,
-                          leadingPadding: _effectiveLeadingPadding,
-                          // Overlays help callouts on tempo/scale labels
-                          // plus a general instructions banner, per
-                          // request — see GridWidget's own helpMode doc.
-                          helpMode: _helpMode,
-                          // Scroll Lock is what controls this now — on
-                          // means grid taps pause/resume playback
-                          // instead of creating/editing notes; off means
-                          // normal editing. Starting playback
-                          // automatically turns Scroll Lock on (see
-                          // _startPlayback); it stays on across a pause
-                          // (so a second tap resumes) until explicitly
-                          // turned off via its own button.
-                          isPlaying: controller.inputLocked,
-                          onTapWhilePlaying: _togglePlayback,
+                        // Help Mode: the grid can't be edited (taps,
+                        // double-taps, drags and the pen are ignored)
+                        // while the guide is open.
+                        child: AbsorbPointer(
+                          absorbing: _helpMode,
+                          child: GridWidget(
+                            controller: controller,
+                            cellHeight: cellHeight,
+                            verticalScrollController: _gridVerticalController,
+                            horizontalScrollController: _gridHorizontalController,
+                            leadingPadding: _effectiveLeadingPadding,
+                            // Overlays help callouts on tempo/scale labels
+                            // plus a general instructions banner, per
+                            // request — see GridWidget's own helpMode doc.
+                            helpMode: _helpMode,
+                            // Scroll Lock is what controls this now — on
+                            // means grid taps pause/resume playback
+                            // instead of creating/editing notes; off means
+                            // normal editing. Starting playback
+                            // automatically turns Scroll Lock on (see
+                            // _startPlayback); it stays on across a pause
+                            // (so a second tap resumes) until explicitly
+                            // turned off via its own button.
+                            isPlaying: controller.inputLocked,
+                            onTapWhilePlaying: _togglePlayback,
+                          ),
                         ),
                       ),
                     ),
@@ -2816,10 +2845,9 @@ class _CompositionScreenState extends State<CompositionScreen>
 
               ),
 
-              // Help mode shows no banners or bubbles on the screen any
-              // more: turning it on opens the guide pop-up
-              // (_showGuideDialog), and tapping an icon shows what it
-              // does.
+              // HELP MODE — the guide panel on the right; the icons stay
+              // visible, and tapping one shows what it does.
+              if (_helpMode) _guidePanel(context),
             ],
           );
 

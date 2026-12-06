@@ -166,13 +166,13 @@ RegExp(r'^\(([^()]*)\)((?:[dD]\d+)+)(?::(\d+))?$');
 // insensitively — a stray capital D (an easy typo when dictating or
 // typing quickly) shouldn't silently fail to parse.
 final RegExp _noteTokenPattern =
-RegExp(r'^[lL]?(-?\d+(?:/-?\d+)?)(\+\+|\+|--|-|x)?((?:[dD]\d+)+)(?::(\d+))?$');
+RegExp(r'^[lL]?(-?\d+(?:/-?\d+)?)(\+\+|\+|--|-|x)?(?:[fF]([1-5]))?((?:[dD]\d+)+)(?::(\d+))?$');
 
 // One note WITHOUT a duration — used for each note inside a chord's
 // parentheses, since the chord's single shared duration is written
 // once after the closing paren instead.
 final RegExp _chordNotePattern =
-RegExp(r'^[lL]?(-?\d+(?:/-?\d+)?)(\+\+|\+|--|-|x)?$');
+RegExp(r'^[lL]?(-?\d+(?:/-?\d+)?)(\+\+|\+|--|-|x)?(?:[fF]([1-5]))?$');
 
 final RegExp _restTokenPattern = RegExp(r'^[rR]((?:[dD]\d+)+)(?::(\d+))?$');
 final RegExp _measureTokenPattern = RegExp(r'^m(\d+)$');
@@ -307,6 +307,8 @@ _DegreeOctave _degreeAndOctaveForRow(int row) {
 ImportNoteSpec? _noteSpecFromMatch(RegExpMatch match, Hand hand) {
   final position = match.group(1)!;
   final accidentalSign = match.group(2);
+  // Finger number, written right after the position: "l2f3".
+  final fingerNumber = int.tryParse(match.group(3) ?? '');
   final row = _rowForPosition(position);
   if (row == null) return null;
   final degreeOctave = _degreeAndOctaveForRow(row);
@@ -316,6 +318,7 @@ ImportNoteSpec? _noteSpecFromMatch(RegExpMatch match, Hand hand) {
     accidental:
     accidentalSign == null ? null : _accidentalBySign[accidentalSign],
     hand: hand,
+    finger: fingerNumber == null ? null : fingerForNumber(fingerNumber),
   );
 }
 
@@ -373,7 +376,7 @@ final RegExp _graceTokenPattern = RegExp(r'^g([alms])\(([^()]*)\)$');
 
 final RegExp _durationOnlyPattern = RegExp(r'^(?:[dD]\d+)+(?::\d+)?$');
 final RegExp _positionOnlyPattern =
-RegExp(r'^[lL]?-?\d+(?:/-?\d+)?(?:\+\+|\+|--|-|x)?$');
+RegExp(r'^[lL]?-?\d+(?:/-?\d+)?(?:\+\+|\+|--|-|x)?(?:[fF][1-5])?$');
 
 /// Converts a beat token's regex match into its numeric beat value —
 /// whole + a quarter-beat fraction (.25/.5/.75), or just whole when
@@ -656,7 +659,7 @@ TranscriptionParseResult parseCellnotationTranscription(
       // --- Plain single note -------------------------------------------
       final noteMatch = _noteTokenPattern.firstMatch(token);
       if (noteMatch != null) {
-        final durationParts = _parseDurationParts(noteMatch.group(3)!);
+        final durationParts = _parseDurationParts(noteMatch.group(4)!);
         if (durationParts == null) {
           errors.add(TranscriptionParseError(
             lineNumber: lineNumber,
@@ -678,7 +681,7 @@ TranscriptionParseResult parseCellnotationTranscription(
           beat: currentBeat,
           durationParts: durationParts,
           pitches: [spec],
-          tuplet: int.tryParse(noteMatch.group(4) ?? '') ?? 1,
+          tuplet: int.tryParse(noteMatch.group(5) ?? '') ?? 1,
           graceType: pendingGraces.isEmpty ? null : pendingGraceType,
           graces: pendingGraces,
         ));
@@ -759,7 +762,8 @@ String _accidentalCodeFor(Accidental? accidental) => accidental?.sign ?? '';
 /// [ImportEvent]/[ImportNoteSpec]'s own doc for why a chord's shared
 /// duration is written once, separately, rather than per note).
 String _pitchCodeFor(ImportNoteSpec pitch) =>
-    '${positionForRow(pitch.row)}${_accidentalCodeFor(pitch.accidental)}';
+    '${positionForRow(pitch.row)}${_accidentalCodeFor(pitch.accidental)}'
+        '${pitch.finger == null ? '' : 'f${pitch.finger!.value}'}';
 
 /// One event's full token — a rest ("rd4"), a single note
 /// ("6+d4"), or a chord ("(-5/-4, -1, 0)d4") — exactly matching
@@ -859,6 +863,9 @@ String formatMeasuresAsCellnotationText(
       String? scaleName,
       int? timeSignatureBeats,
       int? timeSignatureDenominator,
+      // Extra lines per measure (0-based index), e.g. its "dy …" dynamics
+      // line — written after the measure's hand lines.
+      Map<int, String>? extraLines,
     }) {
   final buffer = StringBuffer();
 
@@ -890,6 +897,8 @@ String formatMeasuresAsCellnotationText(
           .join(' ');
       buffer.writeln('$handMarker $tokens');
     }
+    final extra = extraLines?[measure.measureIndex];
+    if (extra != null) buffer.writeln(extra);
   }
 
   return buffer.toString().trimRight();

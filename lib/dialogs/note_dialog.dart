@@ -966,9 +966,12 @@ class NoteDialog extends StatelessWidget {
                       // the grid shows whether the glissando goes up or
                       // down (see CompositionController
                       // .finishGlissandoPick).
+                      // Taken while this dialog is still open (see the
+                      // grace-note choice for why).
+                      final messenger = ScaffoldMessenger.maybeOf(context);
                       void pickEndNote() {
                         controller.startGlissandoPick(editedNote);
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        messenger?.showSnackBar(
                           const SnackBar(
                             duration: Duration(seconds: 2),
                             content: Text(
@@ -1122,6 +1125,11 @@ class NoteDialog extends StatelessWidget {
                           .toList();
                       final currentType =
                       graceNotes.isNotEmpty ? graceNotes.first.graceNoteType : null;
+                      // Taken NOW, while this dialog is still open: by
+                      // the time the before/after choice is made, this
+                      // dialog has closed and its context can no longer
+                      // find the ScaffoldMessenger (that crashed).
+                      final messenger = ScaffoldMessenger.maybeOf(context);
                       noteValuesDialog<GraceNoteType>(
                         context: context,
                         allowToCloseNextWindow: true,
@@ -1151,7 +1159,7 @@ class NoteDialog extends StatelessWidget {
                               type,
                               isAfter: isAfter,
                             );
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger?.showSnackBar(
                               SnackBar(
                                 duration: const Duration(seconds: 2),
                                 content: Text(

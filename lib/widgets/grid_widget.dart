@@ -602,9 +602,7 @@ List<_DynamicChangeLineHit> _computeDynamicChangeLineHits(
         event.dynamic_change == DynamicChange.pedalUp) {
       continue;
     }
-    // The end of a crescendo / diminuendo is on the RIGHT side of its
-    // beat.
-    final x = controller.dynamicChangeDrawTick(event) * pixelsPerTick;
+    final x = event.tick * pixelsPerTick;
     hits.add(
       _DynamicChangeLineHit(
         event.tick,
@@ -1617,9 +1615,7 @@ class GridPainter extends CustomPainter {
               canvas,
               paint,
               crescendoBegin.tick * pixelsPerTick,
-              // Ends on the right side of its beat (the whole beat is
-              // included).
-              controller.dynamicChangeDrawTick(event) * pixelsPerTick,
+              event.tick * pixelsPerTick,
               y,
             );
             crescendoBegin = null;
@@ -1636,7 +1632,7 @@ class GridPainter extends CustomPainter {
               canvas,
               paint,
               diminuendoBegin.tick * pixelsPerTick,
-              controller.dynamicChangeDrawTick(event) * pixelsPerTick,
+              event.tick * pixelsPerTick,
               y,
             );
             diminuendoBegin = null;
@@ -1720,7 +1716,7 @@ class GridPainter extends CustomPainter {
           event.dynamic_change == DynamicChange.pedalUp) {
         continue;
       }
-      final x = controller.dynamicChangeDrawTick(event) * pixelsPerTick;
+      final x = event.tick * pixelsPerTick;
       canvas.drawLine(
         Offset(x, 0),
         Offset(x, size.height),
@@ -1927,8 +1923,7 @@ class GridPainter extends CustomPainter {
         }
 
         // SPLIT BEAT (triplet…) — thin lines between its equal columns
-        // and the number of columns at the bottom of the beat, in the
-        // same colour as the time signature.
+        // and the number of columns in blue at the bottom of the beat.
         final division = measure.beatDivisions[beatIdx];
         if (division != null && division > 1) {
           final beatWidthPx = thisBeatTicks * pixelsPerTick;
@@ -1940,7 +1935,7 @@ class GridPainter extends CustomPainter {
             text: TextSpan(
               text: '$division',
               style: TextStyle(
-                color: AppColors.gridLabelText(isDarkMode),
+                color: Colors.blue,
                 fontSize: fontSize,
                 fontWeight: FontWeight.bold,
               ),

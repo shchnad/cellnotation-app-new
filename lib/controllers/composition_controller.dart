@@ -2729,6 +2729,7 @@ class CompositionController extends ChangeNotifier {
                 octave: g.row ~/ 7,
                 accidental: g.accidental,
                 hand: g.hand,
+                finger: g.finger,
               ),
           ];
           break;
@@ -2755,6 +2756,7 @@ class CompositionController extends ChangeNotifier {
                   hand: n.hand,
                   articulation: n.articulation,
                   legato: n.legato,
+                  finger: n.finger,
                 ),
             ],
           ),
@@ -2986,6 +2988,7 @@ class CompositionController extends ChangeNotifier {
             accidental: pitch.accidental,
             articulation: pitch.articulation,
             legato: pitch.legato,
+            finger: pitch.finger,
           );
           composition.notes.add(created);
           createdNotes.add(created);
@@ -3048,6 +3051,7 @@ class CompositionController extends ChangeNotifier {
         row: g.row,
         hand: anchor.hand,
         accidental: g.accidental,
+        finger: g.finger,
         graceOfNoteId: anchor.id,
         graceNoteType: type,
       ));
