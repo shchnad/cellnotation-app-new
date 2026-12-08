@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:music_composer/enums/dynamic_change.dart';
 import '../controllers/composition_controller.dart';
+import 'clean_marks_dialog.dart';
 import '../enums/musical_dynamic.dart';
 import '../models/dynamic_change_event.dart';
 import '../models/dynamic_event.dart';
@@ -132,6 +133,14 @@ void dynamicChangeDialog(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+              ),
+
+              // Remove the crescendos / diminuendos from a range of measures (all by
+              // default).
+              cleanMarksButton(
+                context: context,
+                controller: controller,
+                kind: CleanMarks.dynamicChanges,
               ),
 
               TextButton(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:music_composer/enums/dynamic_change.dart';
 import '../controllers/composition_controller.dart';
+import 'clean_marks_dialog.dart';
 import '../models/dynamic_change_event.dart';
 
 /// Same shape as dynamicChangeDialog (grid of value buttons + Delete
@@ -126,6 +127,14 @@ void pedalDialog(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+              ),
+
+              // Remove the pedal marks from a range of measures (all by
+              // default).
+              cleanMarksButton(
+                context: context,
+                controller: controller,
+                kind: CleanMarks.pedal,
               ),
 
               TextButton(

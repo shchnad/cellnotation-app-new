@@ -2372,6 +2372,95 @@ class CompositionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------------- CLEAN MARKS IN A RANGE OF MEASURES ----------------
+  //
+  // Opened from the "Clean" button of the Set Pedal, Set Dynamic and
+  // Select Dynamic Change dialogs (clean_marks_dialog.dart), with the
+  // measure range chosen in measureRangeDialog (all measures by
+  // default). Indexes are 0-based and inclusive.
+
+  /// [start tick, end tick) of measures [fromIndex]..[toIndex], or null
+  /// when the range is not valid.
+  List<int>? _measureRangeTicks(int fromIndex, int toIndex) {
+    if (measures.isEmpty) return null;
+    final a = fromIndex <= toIndex ? fromIndex : toIndex;
+    final b = fromIndex <= toIndex ? toIndex : fromIndex;
+    if (a < 0 || b >= measures.length) return null;
+    return [measures[a].startTick, measures[b].endTick];
+  }
+
+  /// Removes every pedal mark (down and "none") in the measures. If
+  /// the pedal was already down when the range starts (pressed before
+  /// it), it is lifted where the range starts, so no pedal is held
+  /// anywhere inside the range.
+  void cleanPedalInMeasureRange(int fromIndex, int toIndex) {
+    final range = _measureRangeTicks(fromIndex, toIndex);
+    if (range == null) return;
+    final start = range[0], end = range[1];
+    timeline.dynamicChangeEvents.removeWhere((e) =>
+    (e.dynamic_change == DynamicChange.pedalDown ||
+        e.dynamic_change == DynamicChange.pedalUp) &&
+        e.tick >= start &&
+        e.tick < end);
+    if (isPedalDownAtTick(start)) {
+      timeline.addDynamicChangeEvent(
+        DynamicChangeEvent(tick: start, dynamic_change: DynamicChange.pedalUp),
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Removes every dynamic (pp, p, mf, f …) in the measures.
+  void cleanDynamicsInMeasureRange(int fromIndex, int toIndex) {
+    final range = _measureRangeTicks(fromIndex, toIndex);
+    if (range == null) return;
+    final start = range[0], end = range[1];
+    timeline.dynamicEvents
+        .removeWhere((e) => e.tick >= start && e.tick < end);
+    notifyListeners();
+  }
+
+  /// Removes every crescendo and diminuendo in the measures. A
+  /// crescendo / diminuendo that begins or ends inside the range is
+  /// removed whole (its other end too, even outside the range), so no
+  /// half of one is left behind.
+  void cleanDynamicChangesInMeasureRange(int fromIndex, int toIndex) {
+    final range = _measureRangeTicks(fromIndex, toIndex);
+    if (range == null) return;
+    final start = range[0], end = range[1];
+    bool inRange(DynamicChangeEvent e) => e.tick >= start && e.tick < end;
+    final remove = <DynamicChangeEvent>{};
+    for (final pair in const [
+      [DynamicChange.crescendoStart, DynamicChange.crescendoFinish],
+      [DynamicChange.diminuendoStart, DynamicChange.diminuendoFinish],
+    ]) {
+      final events = timeline.dynamicChangeEvents
+          .where((e) =>
+      e.dynamic_change == pair[0] || e.dynamic_change == pair[1])
+          .toList()
+        ..sort((a, b) => a.tick.compareTo(b.tick));
+      DynamicChangeEvent? open;
+      for (final e in events) {
+        if (e.dynamic_change == pair[0]) {
+          if (open != null && inRange(open)) remove.add(open);
+          open = e;
+        } else {
+          if (open != null && (inRange(open) || inRange(e))) {
+            remove
+              ..add(open)
+              ..add(e);
+          } else if (open == null && inRange(e)) {
+            remove.add(e);
+          }
+          open = null;
+        }
+      }
+      if (open != null && inRange(open)) remove.add(open);
+    }
+    timeline.dynamicChangeEvents.removeWhere(remove.contains);
+    notifyListeners();
+  }
+
   // =====================================================
   // SUSTAIN PEDAL
   // =====================================================
@@ -4006,9 +4095,9 @@ class CompositionController extends ChangeNotifier {
   // =====================================================
 
   /// Hands whose notes are silent ("cut off") during playback — set
-  /// in the Audio dialog (audio_hands_dialog.dart). By default the
-  /// right and left hands are heard and the additional hand is silent.
-  final Set<Hand> mutedHands = {Hand.additional};
+  /// in the Audio dialog (audio_hands_dialog.dart). By default every
+  /// hand is silent: sound is turned on per hand in the Audio dialog.
+  final Set<Hand> mutedHands = {Hand.right, Hand.left, Hand.additional};
 
   /// The hands that actually have notes in this composition, in the
   /// order right, left, additional.

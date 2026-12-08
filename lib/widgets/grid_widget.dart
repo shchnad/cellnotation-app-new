@@ -602,7 +602,9 @@ List<_DynamicChangeLineHit> _computeDynamicChangeLineHits(
         event.dynamic_change == DynamicChange.pedalUp) {
       continue;
     }
-    final x = event.tick * pixelsPerTick;
+    // The end of a crescendo / diminuendo is on the RIGHT side of its
+    // beat; both ends sit beside the grid line, not on it.
+    final x = dynamicChangeLineX(controller, event, pixelsPerTick);
     hits.add(
       _DynamicChangeLineHit(
         event.tick,
@@ -617,6 +619,29 @@ List<_DynamicChangeLineHit> _computeDynamicChangeLineHits(
   }
 
   return hits;
+}
+
+/// How far a crescendo / diminuendo line sits from the grid line it
+/// belongs to, so it is drawn next to the measure (or beat) line
+/// instead of covering it — clear of a double measure line too (where
+/// the scale changes: two lines 3 px apart, each 2 px wide, reaching
+/// 2.5 px from the boundary): 2.5 + half the green line (1) + a 1 px
+/// gap.
+const double _dynamicChangeLineInset = 4.5;
+
+/// X of the green line of a crescendo / diminuendo mark: a START sits
+/// just right of the line where its beat begins (inside its beat), a
+/// FINISH just left of the line where its beat ends — always on the
+/// side of the measure line where the beat it is assigned to is.
+double dynamicChangeLineX(
+    CompositionController controller,
+    DynamicChangeEvent event,
+    double pixelsPerTick,
+    ) {
+  final x = controller.dynamicChangeDrawTick(event) * pixelsPerTick;
+  final isFinish = event.dynamic_change == DynamicChange.crescendoFinish ||
+      event.dynamic_change == DynamicChange.diminuendoFinish;
+  return isFinish ? x - _dynamicChangeLineInset : x + _dynamicChangeLineInset;
 }
 
 /// Helper used only for consistent row height — returns the tick to look
@@ -1614,8 +1639,10 @@ class GridPainter extends CustomPainter {
             _drawCrescendo(
               canvas,
               paint,
-              crescendoBegin.tick * pixelsPerTick,
-              event.tick * pixelsPerTick,
+              dynamicChangeLineX(controller, crescendoBegin, pixelsPerTick),
+              // Ends on the right side of its beat (the whole beat is
+              // included), at its green line.
+              dynamicChangeLineX(controller, event, pixelsPerTick),
               y,
             );
             crescendoBegin = null;
@@ -1631,8 +1658,8 @@ class GridPainter extends CustomPainter {
             _drawDiminuendo(
               canvas,
               paint,
-              diminuendoBegin.tick * pixelsPerTick,
-              event.tick * pixelsPerTick,
+              dynamicChangeLineX(controller, diminuendoBegin, pixelsPerTick),
+              dynamicChangeLineX(controller, event, pixelsPerTick),
               y,
             );
             diminuendoBegin = null;
@@ -1716,7 +1743,9 @@ class GridPainter extends CustomPainter {
           event.dynamic_change == DynamicChange.pedalUp) {
         continue;
       }
-      final x = event.tick * pixelsPerTick;
+      // Beside the measure / beat line (inside the beat it belongs
+      // to), so the black measure line stays visible.
+      final x = dynamicChangeLineX(controller, event, pixelsPerTick);
       canvas.drawLine(
         Offset(x, 0),
         Offset(x, size.height),
@@ -1923,7 +1952,8 @@ class GridPainter extends CustomPainter {
         }
 
         // SPLIT BEAT (triplet…) — thin lines between its equal columns
-        // and the number of columns in blue at the bottom of the beat.
+        // and the number of columns at the bottom of the beat, in the
+        // same colour as the time signature.
         final division = measure.beatDivisions[beatIdx];
         if (division != null && division > 1) {
           final beatWidthPx = thisBeatTicks * pixelsPerTick;
@@ -1935,7 +1965,7 @@ class GridPainter extends CustomPainter {
             text: TextSpan(
               text: '$division',
               style: TextStyle(
-                color: Colors.blue,
+                color: AppColors.gridLabelText(isDarkMode),
                 fontSize: fontSize,
                 fontWeight: FontWeight.bold,
               ),
