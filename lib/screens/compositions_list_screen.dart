@@ -13,6 +13,54 @@ import 'composition_screen.dart';
 /// Compositions stays visually distinct from the blue Cloud Library.
 const Color _accent = Colors.blue;
 
+/// How the list is ordered (the Sort field).
+enum _SortBy {
+  date('Date', 'Date (newest on top)'),
+  title('Title', 'Title (A–Z)'),
+  composer('Composer', 'Composer (A–Z)');
+
+  /// Shown in the Sort field.
+  final String short;
+
+  /// Shown in the choice dialog.
+  final String label;
+
+  const _SortBy(this.short, this.label);
+}
+
+/// Orders [list] in place by [by]:
+/// - date: date of creation, the latest on top, the earliest at the
+///   bottom;
+/// - title: alphabetically (an untitled composition goes last), then
+///   by composer;
+/// - composer: alphabetically (no composer goes last), then by title.
+/// Capital letters and leading spaces are ignored.
+void _sortCompositions(List<Composition> list, _SortBy by) {
+  int alpha(String a, String b) {
+    final ka = a.trim().toLowerCase(), kb = b.trim().toLowerCase();
+    if (ka.isEmpty != kb.isEmpty) return ka.isEmpty ? 1 : -1;
+    return ka.compareTo(kb);
+  }
+
+  switch (by) {
+    case _SortBy.date:
+      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      break;
+    case _SortBy.title:
+      list.sort((a, b) {
+        final c = alpha(a.title, b.title);
+        return c != 0 ? c : alpha(a.composer, b.composer);
+      });
+      break;
+    case _SortBy.composer:
+      list.sort((a, b) {
+        final c = alpha(a.composer, b.composer);
+        return c != 0 ? c : alpha(a.title, b.title);
+      });
+      break;
+  }
+}
+
 class CompositionsListScreen extends StatefulWidget {
   const CompositionsListScreen({super.key});
 
@@ -29,6 +77,9 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
   String _searchQuery = '';
   /// Level-of-complexity filter: 0 = any level, else 1, 2 or 3.
   int _levelFilter = 0;
+
+  /// Newest composition on top by default.
+  _SortBy _sortBy = _SortBy.date;
 
   @override
   void dispose() {
@@ -177,6 +228,30 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
               icon: Icons.signal_cellular_alt,
               showArrow: false,
               onTap: () => setState(() => _levelFilter = (_levelFilter + 1) % 4),
+            ),
+          ),
+          const SizedBox(width: 10),
+          // Sort: by date of creation (newest on top), title or
+          // composer (A–Z).
+          Expanded(
+            flex: 2,
+            child: _filterPill(
+              label: 'Sort',
+              valueText: _sortBy.short,
+              isActive: _sortBy != _SortBy.date,
+              icon: Icons.sort,
+              onTap: () {
+                noteValuesDialog<_SortBy>(
+                  context: context,
+                  allowToCloseNextWindow: false,
+                  title: 'Sort by',
+                  currentValue: _sortBy,
+                  values: _SortBy.values,
+                  labelBuilder: (b) => b.label,
+                  numberOfColumns: 1,
+                  onSelected: (by) => setState(() => _sortBy = by),
+                );
+              },
             ),
           ),
         ],
@@ -462,6 +537,10 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
                           c.composer.toLowerCase().contains(query))
                           .toList();
                     }
+
+                    // (a copy: the stream's own list is left as it is)
+                    compositions = List.of(compositions);
+                    _sortCompositions(compositions, _sortBy);
 
                     if (compositions.isEmpty) {
                       return _centerMessage(

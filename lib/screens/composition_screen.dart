@@ -166,6 +166,30 @@ class _CompositionScreenState extends State<CompositionScreen>
   // measure's speed rather than snapping or feeling arbitrary.
   static const int _ghostLeadInBeats = 4;
 
+  // How much of the grid shows at the right of the screen while
+  // scrolled to the very start with Scroll Lock on: the grey space
+  // before measure 1 is the width of the grid's view minus this, the
+  // same for every composition (whatever its time signature or cell
+  // width), so the edge of the grid is always just visible.
+  static const double _leadInEdgeMargin = 48.0;
+
+  /// The grey space before measure 1, in ticks at the current cell
+  /// width — what playback scrolls through before measure 1 starts.
+  double get _leadInTicks => controller.pixelsPerTick > 0
+      ? _leadingPadding / controller.pixelsPerTick
+      : 0;
+
+  /// How fast the lead-in scrolls compared with the music: the grey
+  /// space is always crossed in [_ghostLeadInBeats] beats of measure
+  /// 1, however wide it is in ticks.
+  double get _leadInPace {
+    if (controller.measures.isEmpty) return 1;
+    final beatsTicks = _ghostLeadInBeats *
+        controller.measures.first.timeSignature.ticksPerBeat;
+    if (beatsTicks <= 0 || _leadInTicks <= 0) return 1;
+    return _leadInTicks / beatsTicks;
+  }
+
   // A NARROW, fixed leading gap — the SAME width regardless of which
   // composition is open (independent of its own tempo/time
   // signature/zoom) — shown by default (Scroll Lock off), including
@@ -209,6 +233,35 @@ class _CompositionScreenState extends State<CompositionScreen>
   // build doesn't try to "correct" anything before there's a
   // previous value to compare against.
   bool? _lastKnownInputLocked;
+
+  // The cell width (pixels per tick) at the last build: when it
+  // changes, the beat at the left edge of the grid is kept where it
+  // was on screen (see build()).
+  double? _lastKnownPixelsPerTick;
+
+  /// The start tick of the first beat that begins at or after [tick]
+  /// (the first beat whose beginning is on screen, when [tick] is the
+  /// tick at the left edge of the grid). Beats stretched by a fermata
+  /// are walked like getBeatTick does.
+  int _firstBeatStartFrom(double tick) {
+    final measures = controller.measures;
+    if (measures.isEmpty || tick <= 0) return 0;
+    var mi = controller.measureIndexAtTick(tick.floor());
+    while (mi < measures.length) {
+      final m = measures[mi];
+      final tpb = m.timeSignature.ticksPerBeat;
+      var t = m.startTick;
+      var b = 0;
+      while (t < m.endTick) {
+        if (t >= tick - 0.5) return t;
+        if (tpb <= 0) break;
+        t += tpb * (controller.getFermataMultiplier(mi, b) ?? 1);
+        b++;
+      }
+      mi++;
+    }
+    return measures.last.endTick;
+  }
 
   void _togglePlayback() {
     if (_isPlaying) {
@@ -277,9 +330,7 @@ class _CompositionScreenState extends State<CompositionScreen>
     // Continuing after a pause while the lead-in (the space before the
     // first measure) is still on screen: from exactly there too —
     // not back to the start of the lead-in, which was a jump.
-    final leadInTicks = (_ghostLeadInBeats *
-        controller.measures.first.timeSignature.ticksPerBeat)
-        .toDouble();
+    final leadInTicks = _leadInTicks;
     final resumingInLeadIn = hadWideLeadingPaddingBefore &&
         tickFromScroll <= 0 &&
         tickFromScroll > -leadInTicks;
@@ -293,10 +344,8 @@ class _CompositionScreenState extends State<CompositionScreen>
       // tempo-paced advancement (see below) carries this smoothly up
       // to and through tick 0, so the whole lead-in scrolls at the
       // ACTUAL first-measure speed — no separate pause/jump needed.
-      final firstMeasure = controller.measures.first;
-      _playbackTick =
-      -(_ghostLeadInBeats * firstMeasure.timeSignature.ticksPerBeat)
-          .toDouble();
+      // (the whole grey space before measure 1 — see _leadInTicks)
+      _playbackTick = -_leadInTicks;
     } else {
       _playbackTick = tickFromScroll;
     }
@@ -407,7 +456,11 @@ class _CompositionScreenState extends State<CompositionScreen>
     final ticksPerSecond = beatTicks * bpm / 60.0 * controller.playbackSpeed;
 
 
-    _playbackTick += ticksPerSecond * dtSeconds;
+    // Through the grey space before measure 1 (negative ticks), at the
+    // pace that crosses it in _ghostLeadInBeats beats.
+    _playbackTick += ticksPerSecond *
+        dtSeconds *
+        (_playbackTick < 0 ? _leadInPace : 1.0);
 
     if (controller.soundEnabled) {
       // Sounds are triggered a little AHEAD of the scroll position —
@@ -783,12 +836,12 @@ class _CompositionScreenState extends State<CompositionScreen>
     ],
     [
       'DRAW ON THE GRID WITH THE PEN',
-      "Tap the 'Pen' icon: it turns green and a bar appears at the top of the grid. Now "
-          "one finger draws green marks on the grid — for example to mark places to practise "
+      "Tap the 'Pen' icon: it turns red and a bar appears at the top of the grid. Now "
+          "one finger draws red marks on the grid — for example to mark places to practise "
           "or check later — and the grid does not scroll.\n"
           "In the bar: 'Pen' draws, 'Eraser' rubs out the marks you touch, 'Undo' takes back "
           "the last mark and 'Clear all' removes all marks.\n"
-          "Tap the green 'Pen' icon again to finish. The marks are saved with the composition.",
+          "Tap the red 'Pen' icon again to finish. The marks are saved with the composition.",
     ],
     [
       'ROTATE THE LABELS',
@@ -1358,18 +1411,37 @@ class _CompositionScreenState extends State<CompositionScreen>
 
           final cellHeight = controller.getCellHeight(context);
 
-          // Sized to EXACTLY match _ghostLeadInBeats worth of ticks
-          // in pixels — not an arbitrary screen fraction — so the
-          // blank scrollable space here lines up precisely with
-          // where _startPlayback's negative-tick lead-in actually
-          // starts scrolling from. hasMeasures guards against
-          // controller.measures.first throwing on an empty
-          // composition.
+          // The grey space before measure 1 (Scroll Lock on); playback
+          // starts scrolling from its beginning (see _leadInTicks).
+          // (Now the SAME for every composition: the width of the
+          // grid's view minus _leadInEdgeMargin — no longer a number of
+          // beats, which made it narrower for some time signatures and
+          // cell widths. Playback crosses it in _ghostLeadInBeats beats
+          // all the same, see _leadInPace.)
+          final viewWidth = _gridHorizontalController.hasClients &&
+              _gridHorizontalController.position.hasViewportDimension
+              ? _gridHorizontalController.position.viewportDimension
+              : MediaQuery.of(context).size.width * 0.75;
           _leadingPadding = hasMeasures
-              ? _ghostLeadInBeats *
-              controller.measures.first.timeSignature.ticksPerBeat *
-              controller.pixelsPerTick
+              ? max(0.0, viewWidth - _leadInEdgeMargin)
               : 0;
+          // Before the grid's first layout the width is only a guess:
+          // once it is known (or after the screen turns), build again
+          // with the real width.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted ||
+                !hasMeasures ||
+                !_gridHorizontalController.hasClients ||
+                !_gridHorizontalController.position.hasViewportDimension) {
+              return;
+            }
+            final real = max(
+              0.0,
+              _gridHorizontalController.position.viewportDimension -
+                  _leadInEdgeMargin,
+            );
+            if ((real - _leadingPadding).abs() > 1) setState(() {});
+          });
 
           // Detects a CHANGE in controller.inputLocked (Scroll Lock)
           // since the last build, from ANY of the several places that
@@ -1404,6 +1476,41 @@ class _CompositionScreenState extends State<CompositionScreen>
               if (mounted) _scrollTo(tickBeforeChange);
             });
           }
+          // The cell WIDTH changed (Cell Width dialog, Zoom, Reset):
+          // the beat at the left edge of the grid stays the current
+          // beat, its beginning exactly where it was on screen — the
+          // grid grows / shrinks around it instead of sliding away.
+          // (Not while playing: playback places the grid itself.)
+          final currentPixelsPerTick = controller.pixelsPerTick;
+          final oldPixelsPerTick = _lastKnownPixelsPerTick;
+          if (oldPixelsPerTick != null &&
+              oldPixelsPerTick != currentPixelsPerTick &&
+              _lastKnownInputLocked == currentInputLocked &&
+              !_isPlaying &&
+              _gridHorizontalController.hasClients &&
+              hasMeasures) {
+            // The padding before measure 1 is measured in beats while
+            // Scroll Lock is on, so it changed with the width too.
+            // (The grey space before measure 1 doesn't depend on the
+            // cell width.)
+            final oldPadding = _effectiveLeadingPadding;
+            final oldOffset = _gridHorizontalController.offset;
+            final leftTick = (oldOffset - oldPadding) / oldPixelsPerTick;
+            final beatTick = _firstBeatStartFrom(leftTick);
+            // Where the beat's beginning is on screen now…
+            final screenX = oldPadding + beatTick * oldPixelsPerTick - oldOffset;
+            // …and the scroll offset that keeps it there.
+            final newOffset = _effectiveLeadingPadding +
+                beatTick * currentPixelsPerTick -
+                screenX;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || !_gridHorizontalController.hasClients) return;
+              final maxScroll =
+                  _gridHorizontalController.position.maxScrollExtent;
+              _gridHorizontalController.jumpTo(newOffset.clamp(0.0, maxScroll));
+            });
+          }
+          _lastKnownPixelsPerTick = currentPixelsPerTick;
           _lastKnownInputLocked = currentInputLocked;
 
           return Stack(
@@ -1948,21 +2055,21 @@ class _CompositionScreenState extends State<CompositionScreen>
                               }),
                         ),
 
-                        // PEN — green marks for places to check later.
-                        // Green while on; tapping it again finishes.
+                        // PEN — red marks for places to check later.
+                        // Red while on; tapping it again finishes.
                         IconButton(
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
                             child: Icon(
                               Icons.draw,
                               color: controller.penMode
-                                  ? Colors.green
+                                  ? Colors.red
                                   : Colors.black,
                             ),
                           ),
                           tooltip: 'Pen',
                           onPressed: _withHelp(
-                            'Pen: \nDraw green marks on the grid with your finger to mark places to check later. While it is on (green), one finger draws and the grid does not scroll; use Pen, Eraser, Undo or Clear all in the bar at the top of the grid. Tap this icon again to finish. Marks are saved with the composition.',
+                            'Pen: \nDraw red marks on the grid with your finger to mark places to check later. While it is on (red), one finger draws and the grid does not scroll; use Pen, Eraser, Undo or Clear all in the bar at the top of the grid. Tap this icon again to finish. Marks are saved with the composition.',
                             hasMeasures
                                 ? () {
                               controller.togglePenMode();

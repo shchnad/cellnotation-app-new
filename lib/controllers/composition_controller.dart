@@ -2073,6 +2073,29 @@ class CompositionController extends ChangeNotifier {
   /// [copyMeasure]. [fromIndex]/[toIndex] are treated as (min, max)
   /// regardless of which is actually larger; out-of-range indices (or
   /// an empty composition) make this a no-op.
+  /// Removes the finger numbers of the notes (grace notes included)
+  /// that start in measures [fromIndex]..[toIndex] (0-based, inclusive),
+  /// of [hands] only — null = all hands. The notes themselves stay.
+  /// From "Clean Fingers" in the beat / measure menu.
+  void cleanFingersInMeasureRange(int fromIndex, int toIndex,
+      {Set<Hand>? hands}) {
+    if (measures.isEmpty) return;
+    final a = fromIndex <= toIndex ? fromIndex : toIndex;
+    final b = fromIndex <= toIndex ? toIndex : fromIndex;
+    if (a < 0 || b >= measures.length) return;
+    final start = measures[a].startTick, end = measures[b].endTick;
+    var changed = false;
+    for (int i = 0; i < notes.length; i++) {
+      final n = notes[i];
+      if (n.finger == null) continue;
+      if (n.startTick < start || n.startTick >= end) continue;
+      if (hands != null && !hands.contains(n.hand)) continue;
+      notes[i] = n.copyWith(finger: null);
+      changed = true;
+    }
+    if (changed) notifyListeners();
+  }
+
   void clearMeasureRangeNotes(int fromIndex, int toIndex,
       {Set<Hand>? hands}) {
     if (measures.isEmpty) return;
@@ -4265,16 +4288,26 @@ class CompositionController extends ChangeNotifier {
   /// the music.
   double get playbackSpeed => speedForLevel(playbackSpeedLevel);
 
-  /// Steps of 25%: +1 = 125% faster (1.25× speed) … +4 = 200% faster
-  /// (twice as fast); −1 = 125% slower (the music takes 1.25× as long)
-  /// … −4 = 200% slower (half the speed). 0 = the tempo.
+  /// +1 … +7 = 125, 150, 175, 200, 300, 400, 500 % faster (1.25× …
+  /// 5× the speed); −1 … −7 = the same percentages slower (the music
+  /// takes 1.25× … 5× as long). 0 = the tempo.
   int playbackSpeedLevel = 0;
-  static const int minPlaybackSpeedLevel = -4;
-  static const int maxPlaybackSpeedLevel = 4;
+  static const int minPlaybackSpeedLevel = -7;
+  static const int maxPlaybackSpeedLevel = 7;
+
+  /// The percentage of a [level], without its direction: 100 (the
+  /// tempo), 125, 150, 175, 200, 300, 400, 500.
+  static int percentForLevel(int level) {
+    const percents = [100, 125, 150, 175, 200, 300, 400, 500];
+    final l = level.abs().clamp(0, percents.length - 1);
+    return percents[l];
+  }
 
   /// The speed multiplier of a [level] (see [playbackSpeedLevel]).
-  static double speedForLevel(int level) =>
-      level >= 0 ? 1 + 0.25 * level : 1 / (1 + 0.25 * -level);
+  static double speedForLevel(int level) {
+    final factor = percentForLevel(level) / 100;
+    return level >= 0 ? factor : 1 / factor;
+  }
 
   /// Whether the speed differs from the tempo — used to color the
   /// Play icon blue, the same way the Cell Width icon shows a changed

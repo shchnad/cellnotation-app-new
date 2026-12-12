@@ -36,14 +36,28 @@ const double _fingerHeight = 26.0;
 // CompositionController.gridFontSize — shared, toggleable font size
 // for every grid annotation label (finger number, time signature,
 // pedal, dynamic, tempo, scale name, measure number). See
-// grid_widget.dart for the others. Color flips red -> yellow in dark
-// mode via AppColors.redMark, same as the articulation mark/playing
-// technique.
-TextStyle _fingerTextStyle(double fontSize, bool isDarkMode) => TextStyle(
-  color: AppColors.redMark(isDarkMode),
-  fontSize: fontSize,
-  fontWeight: FontWeight.bold,
-);
+// grid_widget.dart for the others.
+//
+// Each hand's finger numbers have their own color: in light mode green
+// (right hand), blue (left hand) and red (additional hand); in dark
+// mode light green, light blue and orange.
+TextStyle _fingerTextStyle(double fontSize, bool isDarkMode, Hand hand) =>
+    TextStyle(
+      color: _fingerColor(hand, isDarkMode),
+      fontSize: fontSize,
+      fontWeight: FontWeight.bold,
+    );
+
+Color _fingerColor(Hand hand, bool isDarkMode) {
+  switch (hand) {
+    case Hand.right:
+      return isDarkMode ? Colors.lightGreenAccent : Colors.green.shade700;
+    case Hand.left:
+      return isDarkMode ? Colors.lightBlueAccent : Colors.blue.shade700;
+    case Hand.additional:
+      return isDarkMode ? Colors.orange : Colors.red;
+  }
+}
 
 // NOTE: ornaments are no longer drawn as a sign/symbol above the note.
 // When a note carries an ornament, CompositionController.displayNotes
@@ -502,6 +516,7 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
                     style: _fingerTextStyle(
                       controller.gridFontSize,
                       controller.isDarkMode,
+                      note.hand,
                     ),
                   ),
                 ),

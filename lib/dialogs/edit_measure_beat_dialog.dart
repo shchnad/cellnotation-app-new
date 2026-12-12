@@ -376,6 +376,50 @@ void editMeasureBeatDialog({
                           },
                         ),
 
+                        // Finger numbers only (the notes stay), in a
+                        // range of measures — all measures by default —
+                        // then for which hand(s).
+                        ListTile(
+                          leading: const Icon(Icons.back_hand_outlined),
+                          title: const Text(
+                            "Clean Fingers",
+                            style: TextStyle(
+                              fontSize: 22,
+                              color: Colors.black,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          onTap: () {
+                            Navigator.pop(context);
+                            if (controller.playbackExpanded) {
+                              _editModeFirst(context);
+                              return;
+                            }
+                            measureRangeDialog(
+                              context: context,
+                              controller: controller,
+                              title: 'Clean Fingers',
+                              actionLabel: 'Clean',
+                              actionColor: Colors.black,
+                              onConfirm: (from, to) {
+                                // (deferred: measureRangeDialog calls
+                                // onConfirm before closing itself)
+                                Future.delayed(Duration.zero, () {
+                                  if (!context.mounted) return;
+                                  cleanHandsDialog(
+                                    context: context,
+                                    title:
+                                    'Clean Fingers ${from + 1}–${to + 1}',
+                                    onChosen: (hands) => controller
+                                        .cleanFingersInMeasureRange(from, to,
+                                        hands: hands),
+                                  );
+                                });
+                              },
+                            );
+                          },
+                        ),
+
                         ListTile(
                           leading: const Icon(Icons.delete_outline),
                           iconColor: Colors.red,

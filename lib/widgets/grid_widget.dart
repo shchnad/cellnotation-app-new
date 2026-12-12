@@ -207,7 +207,7 @@ String _fermataLabelText(dynamic beatDuration, int multiplier) {
 String _measureNumberText(int measureNumber) => '$measureNumber';
 
 /// Color of the reprise signs (𝄆 𝄇, voltas, 𝄋, Coda, Fine, D.S.).
-const Color _repriseColor = Color(0xFF2E7D32); // green, like the pen
+const Color _repriseColor = Color(0xFF2E7D32); // green
 
 TextPainter _repriseTextPainter(String text, double fontSize,
     {bool italic = false, double scale = 1.0, Color color = _repriseColor}) {
@@ -258,17 +258,17 @@ void _drawRepriseSigns(
 
   final startBar = marks.contains(RepriseMark.start);
   final endBar = marks.contains(RepriseMark.end);
-  // 𝄆 start: thick, thin, dots.
+  // 𝄆 start: thick, thin, dots (clear of the thick measure line).
   if (startBar) {
-    canvas.drawLine(Offset(x0 + 3, 0), Offset(x0 + 3, size.height), thick);
-    canvas.drawLine(Offset(x0 + 9, 0), Offset(x0 + 9, size.height), thin);
-    dots(x0 + 15);
+    canvas.drawLine(Offset(x0 + 4, 0), Offset(x0 + 4, size.height), thick);
+    canvas.drawLine(Offset(x0 + 10, 0), Offset(x0 + 10, size.height), thin);
+    dots(x0 + 16);
   }
   // 𝄇 end: dots, thin, thick.
   if (endBar) {
-    canvas.drawLine(Offset(x1 - 3, 0), Offset(x1 - 3, size.height), thick);
-    canvas.drawLine(Offset(x1 - 9, 0), Offset(x1 - 9, size.height), thin);
-    dots(x1 - 15);
+    canvas.drawLine(Offset(x1 - 4, 0), Offset(x1 - 4, size.height), thick);
+    canvas.drawLine(Offset(x1 - 10, 0), Offset(x1 - 10, size.height), thin);
+    dots(x1 - 16);
   }
 
   // Volta brackets sit just below the measure-number + scale-name rows.
@@ -295,8 +295,8 @@ void _drawRepriseSigns(
     }
     // The end of volta 2: a double bar like the reprise bar, no dots.
     if (mark == RepriseMark.volta2 && runEnd && !endBar) {
-      canvas.drawLine(Offset(x1 - 3, 0), Offset(x1 - 3, size.height), thick);
-      canvas.drawLine(Offset(x1 - 9, 0), Offset(x1 - 9, size.height), thin);
+      canvas.drawLine(Offset(x1 - 4, 0), Offset(x1 - 4, size.height), thick);
+      canvas.drawLine(Offset(x1 - 10, 0), Offset(x1 - 10, size.height), thin);
     }
   }
 
@@ -624,10 +624,16 @@ List<_DynamicChangeLineHit> _computeDynamicChangeLineHits(
 /// How far a crescendo / diminuendo line sits from the grid line it
 /// belongs to, so it is drawn next to the measure (or beat) line
 /// instead of covering it — clear of a double measure line too (where
-/// the scale changes: two lines 3 px apart, each 2 px wide, reaching
-/// 2.5 px from the boundary): 2.5 + half the green line (1) + a 1 px
-/// gap.
-const double _dynamicChangeLineInset = 4.5;
+/// the scale changes: two lines [_measureLineSpacing] apart, each
+/// [_measureLineWidth] wide, reaching 2.5 + 1.75 = 4.25 px from the
+/// boundary): 4.25 + half the green line (1) + a 1.25 px gap.
+const double _dynamicChangeLineInset = 6.5;
+
+/// Width of the vertical lines between measures (thicker than the
+/// grid's other lines), and the distance between the lines of a
+/// double / triple measure line.
+const double _measureLineWidth = 3.5;
+const double _measureLineSpacing = 5.0;
 
 /// X of the green line of a crescendo / diminuendo mark: a START sits
 /// just right of the line where its beat begins (inside its beat), a
@@ -1783,6 +1789,12 @@ class GridPainter extends CustomPainter {
       ..color = AppColors.gridLineStrong(isDarkMode)
       ..strokeWidth = 2;
 
+    // The vertical lines between measures: thicker than the grid's
+    // other lines, so measures stand out.
+    final measureLinePaint = Paint()
+      ..color = AppColors.gridLineStrong(isDarkMode)
+      ..strokeWidth = _measureLineWidth;
+
     final middleOctavePaint = Paint()
       ..color = AppColors.gridLineStrong(isDarkMode)
       ..strokeWidth = 2;
@@ -1830,12 +1842,15 @@ class GridPainter extends CustomPainter {
           measuresList[i - 1].scaleName != measure.scaleName;
 
       if (scaleChanged) {
-        _drawMultiVerticalLine(canvas, measureX, size.height, measurePaint, 2);
+        _drawMultiVerticalLine(
+          canvas, measureX, size.height, measureLinePaint, 2,
+          spacing: _measureLineSpacing,
+        );
       } else {
         canvas.drawLine(
           Offset(measureX, 0),
           Offset(measureX, size.height),
-          measurePaint,
+          measureLinePaint,
         );
       }
 
@@ -2018,8 +2033,9 @@ class GridPainter extends CustomPainter {
     // last measure).
     if (measuresList.isNotEmpty) {
       _drawMultiVerticalLine(
-        canvas, size.width, size.height, measurePaint, 3,
+        canvas, size.width, size.height, measureLinePaint, 3,
         alignRight: true,
+        spacing: _measureLineSpacing,
       );
     }
 
@@ -2105,8 +2121,8 @@ class _PenToolbar extends StatelessWidget {
     // The same buttons as the app's choice dialogs (noteValuesDialog):
     // grey, black text — the tool in use with blue text.
     // The same buttons as the app's choice dialogs: grey, black text.
-    // Pen and Eraser are green: the one in use is a green button with
-    // white text, the other a grey button with green text.
+    // Pen and Eraser are red, like the ink: the one in use is a red
+    // button with white text, the other a grey button with red text.
     Widget tool({
       required IconData icon,
       required String label,
@@ -2119,14 +2135,14 @@ class _PenToolbar extends StatelessWidget {
       final fg = !enabled
           ? Colors.grey
           : green
-          ? (selected ? Colors.white : Colors.green)
+          ? (selected ? Colors.white : Colors.red)
           : Colors.black;
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor:
-            green && selected ? Colors.green : Colors.grey.shade300,
+            green && selected ? Colors.red : Colors.grey.shade300,
             disabledBackgroundColor: Colors.grey.shade200,
             minimumSize: const Size(0, 50),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -2155,7 +2171,7 @@ class _PenToolbar extends StatelessWidget {
               tool(
                 icon: Icons.draw,
                 label: 'Pen',
-                color: Colors.green,
+                color: Colors.red,
                 green: true,
                 selected: !erasing,
                 onTap: () => controller.setInkEraser(false),
