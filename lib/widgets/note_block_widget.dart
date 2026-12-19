@@ -15,6 +15,10 @@ import '../utils/app_colors.dart';
 // tenuto / marcato / accent marks.
 const double _articulationMarkHeight = 12.0;
 
+// Width of the grid-coloured strip at the right end of every note,
+// which shows where the note ends (see noteContainer in build).
+const double _noteEndSeparatorWidth = 2.5;
+
 // Height of the strip reserved below each note for the playing
 // technique abbreviation.
 const double _techniqueHeight = 26.0;
@@ -381,7 +385,7 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
 
     final techniqueSpace = hasTechnique ? _techniqueHeight : 0.0;
 
-    final noteContainer = Container(
+    final noteBox = Container(
       decoration: BoxDecoration(
         // CompositionController.highlightAccidentalNotes — a purely
         // visual toggle that overrides the normal hand-based color
@@ -445,6 +449,35 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
         ),
       )
           : const SizedBox(),
+    );
+
+    // END-OF-NOTE SEPARATOR — a thin strip in the grid's own colour
+    // along the note's right edge, so two notes that follow each other
+    // (above all on the same pitch) read as separate notes and the
+    // player sees where one ends and the next must be struck again.
+    // Purely visual: the note's start, duration and sound are
+    // untouched. Drawn as an overlay rather than as a Border, because
+    // Flutter can't combine a rounded box with borders of different
+    // colours (sforzando green / legato red). Under a legato note the
+    // strip stops above the red line, so the legato line stays
+    // unbroken from one note to the next.
+    final separatorWidth = noteWidth >= 12 ? _noteEndSeparatorWidth : 1.0;
+    final noteContainer = Stack(
+      fit: StackFit.expand,
+      children: [
+        noteBox,
+        Positioned(
+          right: 0,
+          top: 0,
+          bottom: note.legato ? 3 : 0,
+          width: separatorWidth,
+          child: IgnorePointer(
+            child: ColoredBox(
+              color: AppColors.gridBackground(controller.isDarkMode),
+            ),
+          ),
+        ),
+      ],
     );
 
     // Where the finger number goes: centred over the pitch digit. The

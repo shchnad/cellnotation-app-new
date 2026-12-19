@@ -1049,6 +1049,83 @@ class CompositionController extends ChangeNotifier {
   }
 
 
+  /// Gives every measure from [fromIndex] through [toIndex]
+  /// (inclusive, 0-based) the SAME beat size [beatDuration] — e.g. a
+  /// piece with some measures in 3/4 and some already split to 6/8
+  /// all become x/8. Each measure is split or united as many times as
+  /// needed (see [doubleSubdivisionForMeasureRange] /
+  /// [halveSubdivisionForMeasureRange]), so it is the same pure
+  /// re-notation: every measure keeps its total length in ticks,
+  /// nothing moves in time, and the tempo keeps counting the beat it
+  /// counted before, so nothing plays faster or slower.
+  ///
+  /// A measure already at [beatDuration] is left untouched (its split
+  /// beats — triplets… — are kept). A measure is skipped, with a
+  /// warning, when its length isn't a whole number of the new beats
+  /// (e.g. 3/4 can't become half-note beats) or when it carries a
+  /// fermata.
+  List<String> setBeatSizeForMeasureRange(
+      int fromIndex,
+      int toIndex,
+      NoteDuration beatDuration,
+      ) {
+    final warnings = <String>[];
+    if (measures.isEmpty) return warnings;
+    final start = fromIndex <= toIndex ? fromIndex : toIndex;
+    final end = fromIndex <= toIndex ? toIndex : fromIndex;
+    if (start < 0 || end >= measures.length) return warnings;
+
+    final targetIndex = NoteDuration.values.indexOf(beatDuration);
+    int changed = 0;
+    for (int i = start; i <= end; i++) {
+      final measure = measures[i];
+      final oldDuration = measure.timeSignature.beatDuration;
+      final steps = targetIndex - NoteDuration.values.indexOf(oldDuration);
+      if (steps == 0) continue;
+
+      final beats = measure.timeSignature.beats;
+      int newBeats;
+      if (steps > 0) {
+        newBeats = beats * (1 << steps);
+      } else {
+        final factor = 1 << -steps;
+        if (beats % factor != 0) {
+          warnings.add(
+            'Measure ${i + 1}: $beats beats of ${oldDuration.label} '
+                'don\'t make whole ${beatDuration.label} beats — skipped.',
+          );
+          continue;
+        }
+        newBeats = beats ~/ factor;
+      }
+
+      final hasFermata =
+      fermataMultipliers.keys.any((key) => key.startsWith('${i}_'));
+      if (hasFermata) {
+        warnings.add(
+          'Measure ${i + 1}: has a fermata — remove it first, then '
+              'try again.',
+        );
+        continue;
+      }
+
+      final remembered = measure.effectiveTempoBeat;
+      measures[i] = measure.copyWith(
+        // Split beats (triplets…) don't survive a change of the beat.
+        beatDivisions: <int, int>{},
+        timeSignature: measure.timeSignature.copyWith(
+          beats: newBeats,
+          beatDuration: beatDuration,
+        ),
+        tempoBeatDuration: remembered == beatDuration ? null : remembered,
+      );
+      changed++;
+    }
+
+    if (changed > 0) notifyListeners();
+    return warnings;
+  }
+
   void removeBeatFromMeasure(
       int measureIndex,
       int beatIndex,
@@ -4365,6 +4442,21 @@ class CompositionController extends ChangeNotifier {
     'x': 0,
   };
 
+  /// True when [accidental] REPLACES the scale's own sign for the
+  /// degree instead of adding to it. A natural always did (it cancels
+  /// the key's sharp/flat). A double sharp / double flat does too, as
+  /// in real notation: it means two semitones above / below the
+  /// NATURAL note, whatever the key says. So in a key that already
+  /// sharps this degree (C# in E major), a double sharp raises the
+  /// note only one more semitone (C# -> C double sharp, which sounds
+  /// D); where the key doesn't sharp it, a whole tone (C -> D). The
+  /// same for a double flat (Bb -> B double flat = A; B -> A).
+  /// A plain sharp / flat stays additive on top of the key's sign.
+  static bool _accidentalReplacesScaleSign(Accidental? accidental) =>
+      accidental == Accidental.natural ||
+          accidental == Accidental.doubleSharp ||
+          accidental == Accidental.doubleFlat;
+
   /// The accidental actually in effect for [note], accounting for
   /// measure-persistence: an explicit accidental set on an earlier note
   /// sharing the same row (same octave + degree) stays in effect for
@@ -4511,8 +4603,10 @@ class CompositionController extends ChangeNotifier {
     // previous accidental. So unlike a normal +/- (which is additive
     // on top of the scale's own sign), natural forces the scale's
     // contribution to 0 rather than adding 0 to it.
+    // Double sharp / double flat likewise count from the natural note
+    // (see _accidentalReplacesScaleSign).
     int scaleAlteration = 0;
-    if (accidental != Accidental.natural) {
+    if (!_accidentalReplacesScaleSign(accidental)) {
       if (degreeToken.endsWith('+')) {
         scaleAlteration = 1;
       } else if (degreeToken.endsWith('-')) {
@@ -4844,8 +4938,12 @@ class CompositionController extends ChangeNotifier {
     if (scale.isEmpty) return 0;
 
     final degreeToken = scale[note.row % scale.length];
+    // A double sharp / double flat counts from the natural note, not
+    // on top of the key's sign (see _accidentalReplacesScaleSign).
     int scaleAlteration = 0;
-    if (degreeToken.endsWith('+')) {
+    if (_accidentalReplacesScaleSign(effectiveAccidental)) {
+      scaleAlteration = 0;
+    } else if (degreeToken.endsWith('+')) {
       scaleAlteration = 1;
     } else if (degreeToken.endsWith('-')) {
       scaleAlteration = -1;
