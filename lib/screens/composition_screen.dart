@@ -15,6 +15,7 @@ import '../models/measure.dart';
 
 import '../dialogs/measure_range_dialog.dart';
 import '../dialogs/go_to_measure_dialog.dart';
+import '../dialogs/scale_map_dialog.dart';
 import '../dialogs/cell_width_dialog.dart';
 import '../dialogs/scroll_speed_dialog.dart';
 import '../dialogs/audio_hands_dialog.dart';
@@ -673,9 +674,37 @@ class _CompositionScreenState extends State<CompositionScreen>
           "legato. Tap the icon again to turn Legato Mode off.",
     ],
     [
+      'ADD AN ACCIDENTAL (ALTERATION)',
+      "Tap the note to open the note dialog and tap 'Accidental'. Choose the sign:\n"
+          "• + sharp — raises the note a semitone above what the scale gives (1+ with + "
+          "sounds like 2);\n"
+          "• ++ double sharp — two semitones above the NATURAL note, as in printed music: "
+          "where the scale already has a sharp on that row (1+), it raises the note only "
+          "one more semitone, otherwise a whole tone (1 with ++ sounds like 2);\n"
+          "• - flat — a semitone below what the scale gives;\n"
+          "• -- double flat — two semitones below the NATURAL note: one more semitone where "
+          "the scale already has a flat on that row, otherwise a whole tone;\n"
+          "• x natural — cancels the scale's own sign for that row (1+ with x sounds like 1).\n"
+          "Tap 'Delete' to remove the accidental.\n"
+          "As in printed music, the accidental also applies to the next notes on the same "
+          "row until the end of the measure. Give one of them another accidental (or a "
+          "natural) to change it from that note on.\n"
+          "In edit mode the accidental is shown in parentheses after the scale's own sign, "
+          "so the two are never mixed up: 1(+), 1+(+), 1+(++), 1+(x), 7-(-). In Easy Read "
+          "Mode the two are joined into one simple label instead (see 'Easy Read Mode').",
+    ],
+    [
       'SEE NOTES WITH ACCIDENTALS',
-      "Tap the 'Accidentals' icon: every note with an accidental (a note that does not "
-          "belong to the scale) turns red. Tap it again to show the notes normally.",
+      "Tap the 'Accidentals' icon (the diagonal arrows): every note with an accidental "
+          "takes the colour of its sign, so you can see at a glance which notes are "
+          "altered and how:\n"
+          "• light red — sharp (+);\n"
+          "• bright red — double sharp (++);\n"
+          "• light yellow — flat (-);\n"
+          "• bright yellow — double flat (--);\n"
+          "• grey — natural (x).\n"
+          "Notes without an accidental keep the colour of their hand. The notes themselves "
+          "do not change. Tap the icon again to show all notes in their normal colours.",
     ],
     [
       'EASY READ MODE',
@@ -776,13 +805,20 @@ class _CompositionScreenState extends State<CompositionScreen>
     [
       'CHANGE THE TIME SIGNATURE',
       "Tap the time signature label at the bottom of the grid, or double-tap the measure "
-          "and choose 'Edit Time Signature'. The Change Time Signature dialog opens with two "
-          "choices, each for 'This measure' or a 'Measure range':\n"
+          "and choose 'Edit Time Signature'. The Change Time Signature dialog opens. In the "
+          "first row there are two choices, each for 'This measure' or a 'Measure range':\n"
           "• 'Split each beat to halves' — twice as many beats, each half as long "
           "(for example 3/4 becomes 6/8);\n"
           "• 'Unite every two beats to one' — half as many beats, each twice as long "
           "(for example 6/8 becomes 3/4).\n"
-          "The notes stay where they are.\n"
+          "In the second row, 'Same beat size for all measures' gives a range of measures "
+          "the same beat: choose 1/2, 1/4, 1/8 or 1/16 and tap 'Measure range'. The range "
+          "is the whole composition unless you change it. Each measure is split or united "
+          "as many times as it needs, so measures in 3/4 and 6/8 all become x/8 with 1/8 "
+          "(3/4 becomes 6/8, 6/8 stays). Measures that already have that beat keep their "
+          "split beats; a measure that can't take the new beat evenly (3/4 into 1/2 beats) "
+          "or has a fermata is skipped, and a message tells you which.\n"
+          "The notes stay where they are and the music plays at the same speed.\n"
           "To split one beat into columns for triplets and other tuplets, double-tap the beat "
           "and choose 'Split beat'.",
     ],
@@ -812,7 +848,21 @@ class _CompositionScreenState extends State<CompositionScreen>
       "Tap the scale name at the top of the grid, or double-tap the measure and choose "
           "'Set Scale' — for this measure or for a range of measures.\n"
           "To play the whole piece higher or lower, use the 'Scale up' and 'Scale Down' "
-          "icons (a semitone each tap); 'Reset scale' brings back the original pitch.",
+          "icons (a semitone each tap); 'Reset scale' brings back the original pitch.\n"
+          "To see all the scales of the composition, see 'Composition scale map'.",
+    ],
+    [
+      'COMPOSITION SCALE MAP',
+      "Tap the scale column (the column of numbers at the left of the grid) to open the "
+          "'Composition scale map'. It lists every scale of the composition in the order "
+          "they come in the piece, and for each one:\n"
+          "• its name (for example sol major);\n"
+          "• its degrees as they are shown on the grid (for example 1 2 3 4+ 5 6 7);\n"
+          "• its measure range (for example Measures 1–16) and how many measures it has.\n"
+          "Measures that follow each other with the same scale make one line; a scale that "
+          "comes back later gets a new line. When the piece is raised or lowered, the map "
+          "shows the scales as they are now. The scale of the current measure is blue.\n"
+          "Tap a scale to close the map and go to its first measure, or tap 'Close'.",
     ],
     [
       'CHANGE THE TEMPO',
@@ -2858,12 +2908,24 @@ class _CompositionScreenState extends State<CompositionScreen>
                       ),
                     ),
 
+                  // Tapping the scale column opens the composition
+                  // scale map (every scale in order with its measures).
                   SafeArea(
-                    child: PitchColumnWidget(
-                      controller: controller,
-                      cellHeight: cellHeight,
-                      scrollController: _pitchVerticalController,
-                      activeNoteRows: _activeNoteRows,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => scaleMapDialog(
+                        context: context,
+                        controller: controller,
+                        onGoToMeasure: (measureIndex) {
+                          _scrollToMeasure(measureIndex);
+                        },
+                      ),
+                      child: PitchColumnWidget(
+                        controller: controller,
+                        cellHeight: cellHeight,
+                        scrollController: _pitchVerticalController,
+                        activeNoteRows: _activeNoteRows,
+                      ),
                     ),
                   ),
 

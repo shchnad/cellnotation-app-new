@@ -62,6 +62,11 @@ class NoteDialog extends StatelessWidget {
   /// little wider than strictly necessary.
   static const double _listTileChrome = 140;
 
+  /// Extra width added to the widest measured row, so a row never
+  /// overflows by a few pixels (rounding, the space after each title,
+  /// glyph differences between bold and regular text).
+  static const double _widthSafetyMargin = 24;
+
   /// The gap between two info values sharing one row (Measure/Beat,
   /// Octave/Degree) — matches DefaultValues.widthBetweenWidgets.
   double get _rowGap => DefaultValues.widthBetweenWidgets;
@@ -390,7 +395,22 @@ class NoteDialog extends StatelessWidget {
           ) +
               _listTileChrome,
         ];
-        final contentWidth = rowWidths.reduce((a, b) => a > b ? a : b);
+        // The texts are measured at font size 22 but drawn with the
+        // device's own text scaling (Android font-size setting), and
+        // the info rows (Scale: …) draw the title and value as two
+        // texts, so the measured width could fall a few pixels short
+        // ("overflowed by 6.6 pixels" on the Scale row). Scale the
+        // width like the texts and keep a safety margin; never wider
+        // than the screen allows.
+        final textScale =
+            MediaQuery.textScalerOf(context).scale(22) / 22;
+        final maxWidth = MediaQuery.of(context).size.width * 0.9 -
+            2 * DefaultValues.dialogPaddingRightLeft;
+        final contentWidth =
+        (rowWidths.reduce((a, b) => a > b ? a : b) * textScale +
+            _widthSafetyMargin)
+            .clamp(0.0, maxWidth > 0 ? maxWidth : double.infinity)
+            .toDouble();
 
         return AlertDialog(
           backgroundColor: Colors.white,

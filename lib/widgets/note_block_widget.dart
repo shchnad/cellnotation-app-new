@@ -15,6 +15,19 @@ import '../utils/app_colors.dart';
 // tenuto / marcato / accent marks.
 const double _articulationMarkHeight = 12.0;
 
+// "Show alterations" mode colours, one per kind of alteration:
+// sharp light red, double sharp bright red, flat light yellow,
+// double flat bright yellow. A natural gets neutral grey, so it
+// stands out from the plain hand colour without being mistaken for
+// a sharp or a flat.
+Color _alterationColor(Accidental accidental) => switch (accidental) {
+  Accidental.sharp => const Color(0xFFFF9E9E), // light red
+  Accidental.doubleSharp => const Color(0xFFFF1A1A), // bright red
+  Accidental.flat => const Color(0xFFFFF59D), // light yellow
+  Accidental.doubleFlat => const Color(0xFFFFE000), // bright yellow
+  Accidental.natural => const Color(0xFFBDBDBD), // grey
+};
+
 // Width of the grid-coloured strip at the right end of every note,
 // which shows where the note ends (see noteContainer in build).
 const double _noteEndSeparatorWidth = 2.5;
@@ -325,6 +338,12 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
       }
     }
 
+    // In edit mode (Easy Read off) an added alteration is shown in
+    // parentheses after the pitch, so it can't be mistaken for the
+    // scale's own sign: 1(+), 1+(+), 1+(++), 1+(x). Easy Read merges
+    // the sign into the pitch and shows no separate glyph.
+    final shownAccidental = accidental.isEmpty ? '' : '($accidental)';
+
     // displayTick: in a split beat (triplet…) the note is shown at the
     // exact position of its column (ticks are rounded to whole 1/64s).
     final startX = controller.displayTick(note.startTick);
@@ -385,6 +404,14 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
 
     final techniqueSpace = hasTechnique ? _techniqueHeight : 0.0;
 
+    // On the alteration colours (light red / yellow…) the digit is
+    // always black, so it stays readable in dark mode too.
+    final showsAlterationColor = controller.highlightAccidentalNotes &&
+        interactionNote.accidental != null;
+    final pitchTextColor = showsAlterationColor
+        ? Colors.black
+        : AppColors.noteText(controller.isDarkMode);
+
     final noteBox = Container(
       decoration: BoxDecoration(
         // CompositionController.highlightAccidentalNotes — a purely
@@ -396,9 +423,10 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
         // .accidental is deliberately left null elsewhere in this
         // file (see the class doc above), since ghost pitch/
         // accidental display is computed differently.
-        color: (controller.highlightAccidentalNotes &&
-            interactionNote.accidental != null)
-            ? Colors.red
+        // Each kind of alteration has its own colour (see
+        // _alterationColor).
+        color: showsAlterationColor
+            ? _alterationColor(interactionNote.accidental!)
             : _handColor(note.hand),
         borderRadius: BorderRadius.circular(4),
         border: _combinedBorder(),
@@ -429,16 +457,16 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
                 Text(
                   pitch,
                   style: TextStyle(
-                    color: AppColors.noteText(controller.isDarkMode),
+                    color: pitchTextColor,
                     fontSize: widget.cellHeight * .80,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                if (accidental.isNotEmpty)
+                if (shownAccidental.isNotEmpty)
                   Text(
-                    accidental, // ACCIDENTAL
+                    shownAccidental, // ACCIDENTAL, in parentheses
                     style: TextStyle(
-                      color: AppColors.noteText(controller.isDarkMode),
+                      color: pitchTextColor,
                       fontSize: widget.cellHeight * .80,
                       fontWeight: FontWeight.bold,
                     ),
@@ -505,7 +533,7 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
         return tp.width;
       }
       final digitWidth = widthOf(pitch);
-      final rowWidth = digitWidth + widthOf(accidental);
+      final rowWidth = digitWidth + widthOf(shownAccidental);
       final room = noteWidth - 5; // padding left 3 + right 2
       final scale = rowWidth > 0 && rowWidth > room
           ? (room / rowWidth).clamp(0.0, 1.0)
