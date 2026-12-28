@@ -112,9 +112,10 @@ class _CompositionScreenState extends State<CompositionScreen>
       }
       return lo;
     }
-    final t = _playbackTick.floor();
+    // At the playing line (see _lineOffsetTicks).
+    final t = (_playbackTick + _lineOffsetTicks).floor();
     _soundIndex = firstAtOrAfter(_soundedUpToTick);
-    // Notes that started before the position but still sound now.
+    // Notes that started before the line but still cross it now.
     _activeIndex = firstAtOrAfter(t + 1);
     for (int i = 0; i < _activeIndex; i++) {
       final n = list[i].note;
@@ -187,8 +188,29 @@ class _CompositionScreenState extends State<CompositionScreen>
     if (controller.measures.isEmpty) return 1;
     final beatsTicks = _ghostLeadInBeats *
         controller.measures.first.timeSignature.ticksPerBeat;
-    if (beatsTicks <= 0 || _leadInTicks <= 0) return 1;
-    return _leadInTicks / beatsTicks;
+    // Only the part of the grey space before measure 1 reaches the
+    // playing line is crossed at this pace (see _lineOffsetTicks).
+    final distance = _leadInTicks - _lineOffsetTicks;
+    if (beatsTicks <= 0 || distance <= 0) return 1;
+    return distance / beatsTicks;
+  }
+
+  /// THE PLAYING LINE — a thick red vertical line in the middle of the
+  /// grid (see _PlayingLinePainter). During playback a note sounds the
+  /// moment its cell reaches the line, and its cell is red while it
+  /// crosses it. This is how far the line is from the left edge of the
+  /// grid's view, in ticks: the tick at the line is _playbackTick +
+  /// this (_playbackTick itself stays the tick at the left edge, which
+  /// is what the scrolling uses).
+  double get _lineOffsetTicks {
+    if (!_gridHorizontalController.hasClients ||
+        !_gridHorizontalController.position.hasViewportDimension ||
+        controller.pixelsPerTick <= 0) {
+      return 0;
+    }
+    return _gridHorizontalController.position.viewportDimension /
+        2 /
+        controller.pixelsPerTick;
   }
 
   // A NARROW, fixed leading gap — the SAME width regardless of which
@@ -336,7 +358,8 @@ class _CompositionScreenState extends State<CompositionScreen>
         tickFromScroll <= 0 &&
         tickFromScroll > -leadInTicks;
     if (!resumingInLeadIn &&
-        (tickFromScroll <= 0 || tickFromScroll >= controller.maxTicks)) {
+        (tickFromScroll <= 0 ||
+            tickFromScroll + _lineOffsetTicks >= controller.maxTicks)) {
       // Starting fresh from the very beginning (or resuming from
       // past the end, which _startPlayback already treated as "start
       // over") — begin at a NEGATIVE tick representing
@@ -352,8 +375,9 @@ class _CompositionScreenState extends State<CompositionScreen>
     }
 
     _lastTickerElapsed = Duration.zero;
-    // Start sounding from exactly where playback starts.
-    _soundedUpToTick = _playbackTick.floor();
+    // Start sounding from exactly where playback starts — at the
+    // playing line in the middle of the screen (see _lineOffsetTicks).
+    _soundedUpToTick = (_playbackTick + _lineOffsetTicks).floor();
     setState(() => _isPlaying = true);
     // A 3-second pause before the scrolling starts, to get ready (the
     // grid already shows where it will start). Pausing during it
@@ -431,8 +455,13 @@ class _CompositionScreenState extends State<CompositionScreen>
     );
     _lastTickerElapsed = elapsed;
 
-    final currentTickInt =
-    _playbackTick.floor().clamp(0, controller.maxTicks - 1);
+    // Everything that sounds or turns red happens at the playing line
+    // in the middle of the screen (see _lineOffsetTicks): the tempo,
+    // the sounds and the pitch-column rows follow the tick at the line.
+    final lineOffset = _lineOffsetTicks;
+    final currentTickInt = (_playbackTick + lineOffset)
+        .floor()
+        .clamp(0, controller.maxTicks - 1);
     // The measure is looked up only when playback leaves the previous
     // one (searching all measures every frame slowed long pieces).
     var measure = _tickMeasure;
@@ -461,7 +490,8 @@ class _CompositionScreenState extends State<CompositionScreen>
     // pace that crosses it in _ghostLeadInBeats beats.
     _playbackTick += ticksPerSecond *
         dtSeconds *
-        (_playbackTick < 0 ? _leadInPace : 1.0);
+        (_playbackTick + lineOffset < 0 ? _leadInPace : 1.0);
+    final lineTick = _playbackTick + lineOffset;
 
     if (controller.soundEnabled) {
       // Sounds are triggered a little AHEAD of the scroll position —
@@ -470,7 +500,7 @@ class _CompositionScreenState extends State<CompositionScreen>
       // coming out of the speaker. Without this, every note is heard
       // slightly after it visibly reaches the pitch column.
       final lookaheadTicks = ticksPerSecond * _audioLookaheadSeconds;
-      final soundTo = _playbackTick + lookaheadTicks;
+      final soundTo = lineTick + lookaheadTicks;
       _soundedUpToTick = soundTo.floor();
       {
         // The notes are sorted by start, so only the next few are
@@ -494,7 +524,7 @@ class _CompositionScreenState extends State<CompositionScreen>
     } else {
       // Sound off: keep the position so turning it on doesn't replay.
       final list = _playNotes;
-      final t = _playbackTick.floor();
+      final t = lineTick.floor();
       while (_soundIndex < list.length && list[_soundIndex].note.startTick < t) {
         _soundIndex++;
       }
@@ -506,7 +536,7 @@ class _CompositionScreenState extends State<CompositionScreen>
     // column (see PitchColumnWidget). Computed every frame regardless
     // of soundEnabled, since this is a visual indicator independent
     // of whether sound itself is on.
-    final currentTickForHighlight = _playbackTick.floor();
+    final currentTickForHighlight = lineTick.floor();
     final list = _playNotes;
     while (_activeIndex < list.length &&
         list[_activeIndex].note.startTick <= currentTickForHighlight) {
@@ -521,8 +551,9 @@ class _CompositionScreenState extends State<CompositionScreen>
       _activeNoteRows.value = newActiveRows;
     }
 
-    if (_playbackTick >= controller.maxTicks) {
-      _playbackTick = controller.maxTicks.toDouble();
+    // The end: the last note has passed the playing line.
+    if (lineTick >= controller.maxTicks) {
+      _playbackTick = controller.maxTicks.toDouble() - lineOffset;
       _scrollTo(_playbackTick);
       _pausePlayback();
       return;
@@ -892,6 +923,14 @@ class _CompositionScreenState extends State<CompositionScreen>
           "In the bar: 'Pen' draws, 'Eraser' rubs out the marks you touch, 'Undo' takes back "
           "the last mark and 'Clear all' removes all marks.\n"
           "Tap the red 'Pen' icon again to finish. The marks are saved with the composition.",
+    ],
+    [
+      'THE PLAYING LINE',
+      "In playback mode a thick red line stands in the middle of the screen. While the "
+          "music plays, a note sounds the moment its cell reaches this line and lasts while "
+          "the cell crosses it: play the note when its cell touches the line and hold it "
+          "until the cell has passed. Playback starts at the line: the notes between the "
+          "left edge and the middle of the screen are not played."
     ],
     [
       'ROTATE THE LABELS',
@@ -2966,6 +3005,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                             _playbackTicker?.stop();
                             _playbackTicker?.dispose();
                             _playbackTicker = null;
+                            _activeNoteRows.value = {};
 
                             if (!_pauseScheduled) {
                               _pauseScheduled = true;
@@ -2982,29 +3022,54 @@ class _CompositionScreenState extends State<CompositionScreen>
                         // Help Mode: the grid can't be edited (taps,
                         // double-taps, drags and the pen are ignored)
                         // while the guide is open.
-                        child: AbsorbPointer(
-                          absorbing: _helpMode,
-                          child: GridWidget(
-                            controller: controller,
-                            cellHeight: cellHeight,
-                            verticalScrollController: _gridVerticalController,
-                            horizontalScrollController: _gridHorizontalController,
-                            leadingPadding: _effectiveLeadingPadding,
-                            // Overlays help callouts on tempo/scale labels
-                            // plus a general instructions banner, per
-                            // request — see GridWidget's own helpMode doc.
-                            helpMode: _helpMode,
-                            // Scroll Lock is what controls this now — on
-                            // means grid taps pause/resume playback
-                            // instead of creating/editing notes; off means
-                            // normal editing. Starting playback
-                            // automatically turns Scroll Lock on (see
-                            // _startPlayback); it stays on across a pause
-                            // (so a second tap resumes) until explicitly
-                            // turned off via its own button.
-                            isPlaying: controller.inputLocked,
-                            onTapWhilePlaying: _togglePlayback,
-                          ),
+                        child: Stack(
+                          children: [
+                            AbsorbPointer(
+                              absorbing: _helpMode,
+                              child: GridWidget(
+                                controller: controller,
+                                cellHeight: cellHeight,
+                                verticalScrollController: _gridVerticalController,
+                                horizontalScrollController: _gridHorizontalController,
+                                leadingPadding: _effectiveLeadingPadding,
+                                // Overlays help callouts on tempo/scale labels
+                                // plus a general instructions banner, per
+                                // request — see GridWidget's own helpMode doc.
+                                helpMode: _helpMode,
+                                // Scroll Lock is what controls this now — on
+                                // means grid taps pause/resume playback
+                                // instead of creating/editing notes; off means
+                                // normal editing. Starting playback
+                                // automatically turns Scroll Lock on (see
+                                // _startPlayback); it stays on across a pause
+                                // (so a second tap resumes) until explicitly
+                                // turned off via its own button.
+                                isPlaying: controller.inputLocked,
+                                onTapWhilePlaying: _togglePlayback,
+                              ),
+                            ),
+                            // THE PLAYING LINE — on its own layer above
+                            // the grid, so the grid is never redrawn for
+                            // it. Taps go through to the grid.
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    painter: _PlayingLinePainter(
+                                      horizontal: _gridHorizontalController,
+                                      vertical: _gridVerticalController,
+                                      leadingPadding: _effectiveLeadingPadding,
+                                      pixelsPerTick: controller.pixelsPerTick,
+                                      cellHeight: cellHeight,
+                                      totalRows: controller.totalRows,
+                                      // In playback mode (Scroll Lock on).
+                                      showLine: controller.inputLocked,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -3029,4 +3094,57 @@ class _CompositionScreenState extends State<CompositionScreen>
 
   }
 
+}
+
+
+/// Draws THE PLAYING LINE — a thick red vertical line in the middle of
+/// the grid's view (the cells crossing it are not coloured). It sits on its own layer above the grid and repaints by itself
+/// when the grid scrolls or a cell reaches / leaves the line: only a
+/// line and a few rectangles, so the grid underneath is never redrawn
+/// and the scrolling stays smooth.
+class _PlayingLinePainter extends CustomPainter {
+  final ScrollController horizontal;
+  final ScrollController vertical;
+  final double leadingPadding;
+  final double pixelsPerTick;
+  final double cellHeight;
+  final int totalRows;
+  final bool showLine;
+
+  _PlayingLinePainter({
+    required this.horizontal,
+    required this.vertical,
+    required this.leadingPadding,
+    required this.pixelsPerTick,
+    required this.cellHeight,
+    required this.totalRows,
+    required this.showLine,
+  }) : super(repaint: Listenable.merge([horizontal, vertical]));
+
+  /// Width of the playing line.
+  static const double lineWidth = 5;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (showLine) {
+      final x = size.width / 2;
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        Paint()
+          ..color = Colors.red
+          ..strokeWidth = lineWidth,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayingLinePainter old) =>
+      old.leadingPadding != leadingPadding ||
+          old.pixelsPerTick != pixelsPerTick ||
+          old.cellHeight != cellHeight ||
+          old.totalRows != totalRows ||
+          old.showLine != showLine ||
+          old.horizontal != horizontal ||
+          old.vertical != vertical;
 }
