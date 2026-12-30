@@ -15,6 +15,7 @@ import 'combined_duration_dialog.dart';
 import '../models/note_import.dart';
 import 'note_values_dialog.dart';
 import 'hand_dialog.dart';
+import '../utils/app_style.dart';
 
 class NoteDialog extends StatelessWidget {
   final Note note;
@@ -277,7 +278,7 @@ class NoteDialog extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: Colors.blue,
+                      color: AppStyle.primary,
                     ),
                   ),
                 ),
@@ -291,7 +292,7 @@ class NoteDialog extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: Colors.blue,
+                      color: AppStyle.primary,
                     ),
                   ),
                 ),
@@ -529,7 +530,7 @@ class NoteDialog extends StatelessWidget {
                                   text: '${controller.getDegree(editedNote)}',
                                   style: const TextStyle(
                                     fontSize: 22,
-                                    color: Colors.blue,
+                                    color: AppStyle.primary,
                                   ),
                                 ),
                               ],
@@ -557,14 +558,14 @@ class NoteDialog extends StatelessWidget {
                               text: '${controller.getNotePitchName(editedNote)}${editedNote.accidental?.sign ?? ''}',
                               style: const TextStyle(
                                 fontSize: 22,
-                                color: Colors.blue,
+                                color: AppStyle.primary,
                               ),
                             ),
                             TextSpan(
                               text: ' (${_noteNameFor(editedNote)})',
                               style: const TextStyle(
                                 fontSize: 22,
-                                color: Colors.blue,
+                                color: AppStyle.primary,
                               ),
                             ),
                           ],
@@ -589,7 +590,7 @@ class NoteDialog extends StatelessWidget {
                               text: _transcriptionFor(editedNote),
                               style: const TextStyle(
                                 fontSize: 22,
-                                color: Colors.blue,
+                                color: AppStyle.primary,
                               ),
                             ),
                           ],
@@ -618,7 +619,7 @@ class NoteDialog extends StatelessWidget {
                             text: editedNote.accidental?.label ?? 'none',
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -683,7 +684,7 @@ class NoteDialog extends StatelessWidget {
                             text: _durationText(editedNote, durationDisplay),
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -753,7 +754,7 @@ class NoteDialog extends StatelessWidget {
                             text: editedNote.hand.name,
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -796,7 +797,7 @@ class NoteDialog extends StatelessWidget {
                             text: editedNote.finger?.value.toString() ?? 'none',
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -839,7 +840,7 @@ class NoteDialog extends StatelessWidget {
                             text: editedNote.articulation?.label ?? 'none',
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -885,7 +886,7 @@ class NoteDialog extends StatelessWidget {
                             text: _ornamentText(editedNote),
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -928,7 +929,7 @@ class NoteDialog extends StatelessWidget {
                             text: editedNote.playingTechnique?.label ?? 'none',
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -974,7 +975,7 @@ class NoteDialog extends StatelessWidget {
                             text: editedNote.glissando?.label ?? 'none',
                             style: const TextStyle(
                               fontSize: 22,
-                              color: Colors.blue,
+                              color: AppStyle.primary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -1130,7 +1131,7 @@ class NoteDialog extends StatelessWidget {
                                     '${editedNote.graceIsAfter ? 'after' : 'before'})',
                                 style: const TextStyle(
                                   fontSize: 22,
-                                  color: Colors.blue,
+                                  color: AppStyle.primary,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -1298,7 +1299,7 @@ class NoteDialog extends StatelessWidget {
             style: const TextStyle(
               fontSize: 22,
               // fontWeight: FontWeight.bold,
-              color: Colors.blue,
+              color: AppStyle.primary,
             ),
           ),
         ],

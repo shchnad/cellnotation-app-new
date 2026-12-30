@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../controllers/composition_controller.dart';
 import '../enums/note_duration.dart';
-import '../utils/default_values.dart';
+import '../utils/app_style.dart';
 
-
+/// Select Duration (for newly entered notes), in the app's common
+/// design (see app_style.dart): the durations are pills, three per row
+/// (the current one blue); tapping one sets it and closes the dialog.
 void globalDurationDialog(
     BuildContext context,
     CompositionController controller,
@@ -11,72 +13,34 @@ void globalDurationDialog(
   showDialog(
     context: context,
     builder: (_) {
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text(
-           'Select Duration',
-           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
-        ),
-        content: SizedBox(
-          width: 340,
-          child: GridView.count(
-            crossAxisCount: 3, // number of columns
-            shrinkWrap: true,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 2.2,
-            children: NoteDuration.values.map((d) {
-              final selected = controller.currentDuration == d;
-              return ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey.shade300,
-                ),
-                onPressed: () {
-                  controller.setDuration(d);
-                  Navigator.pop(context);
-                },
-                child: Text(
+      return AppDialog(
+        title: 'Select Duration',
+        width: 400,
+        content: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final d in NoteDuration.values)
+              SizedBox(
+                height: 60,
+                child: AppChoice(
                   d.label,
-                  style: TextStyle(
-                    fontSize: 22,
-                    // fontWeight: FontWeight.bold,
-                    color: selected
-                        ? Colors.blue
-                        : Colors.black,
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        // actionsPadding: const EdgeInsets.fromLTRB(
-          // DefaultValues.dialogPaddingRightLeft,
-          // DefaultValues.dialogPaddingBottomTop,
-          // DefaultValues.dialogPaddingRightLeft,
-          // DefaultValues.dialogPaddingBottomTop,
-        // ),
-        actions: [
-          const Divider(thickness: 1.0),
-          Center(
-            child: TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: const Text(
-                'Close',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
+                  width: 124,
+                  selected: controller.currentDuration == d,
+                  onTap: () {
+                    controller.setDuration(d);
+                    Navigator.pop(context);
+                  },
                 ),
               ),
-            ),
+          ],
+        ),
+        actions: [
+          AppButton(
+            'Close',
+            kind: AppButtonKind.secondary,
+            onPressed: () => Navigator.pop(context),
           ),
         ],
       );

@@ -8,6 +8,10 @@ import 'composition_screen.dart';
 import '../features/auth/auth_service.dart';
 import 'compositions_list_screen.dart';
 import 'cloud_library_screen.dart';
+import '../utils/app_style.dart';
+
+/// The one grey of every Home screen button (and the round ✕).
+final Color _homeButtonGrey = Colors.grey.shade300;
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -37,7 +41,8 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Every button on this page has the look of the app's dialog
-    // buttons: grey, rounded, black text at size 22. Exit is the round
+    // buttons: big rounded pills, all the same light grey with a blue
+    // icon. Exit is the round
     // ✕ button in the top-right corner.
     return Scaffold(
       body: Stack(
@@ -70,18 +75,20 @@ class HomeScreen extends StatelessWidget {
                     return _HomeMenuButton(
                       icon: Icons.library_add,
                       label: 'Create Composition',
-                      color: Colors.grey.shade300,
-                      textColor: Colors.black,
+                      color: _homeButtonGrey,
+                      textColor: AppStyle.text,
+                      iconColor: AppStyle.primary,
                       onPressed: () => _handleCreateComposition(buttonContext),
                     );
                   },
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 28),
                 _HomeMenuButton(
                   icon: Icons.music_video_rounded,
                   label: 'My Compositions',
-                  color: Colors.grey.shade300,
-                  textColor: Colors.black,
+                  color: _homeButtonGrey,
+                  textColor: AppStyle.text,
+                  iconColor: AppStyle.primary,
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -91,12 +98,13 @@ class HomeScreen extends StatelessWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 28),
                 _HomeMenuButton(
                   icon: Icons.cloud,
                   label: 'Cloud Library',
-                  color: Colors.grey.shade300,
-                  textColor: Colors.black,
+                  color: _homeButtonGrey,
+                  textColor: AppStyle.text,
+                  iconColor: AppStyle.primary,
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -106,12 +114,13 @@ class HomeScreen extends StatelessWidget {
                     );
                   },
                 ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 28),
                 _HomeMenuButton(
                   icon: Icons.person,
                   label: 'Profile',
-                  color: Colors.grey.shade300,
-                  textColor: Colors.black,
+                  color: _homeButtonGrey,
+                  textColor: AppStyle.text,
+                  iconColor: AppStyle.primary,
                   // Profile is a pop-up window over the Home screen.
                   onPressed: () {
                     showDialog(
@@ -134,9 +143,9 @@ class HomeScreen extends StatelessWidget {
                 child: Tooltip(
                   message: 'Exit',
                   child: Material(
-                    color: Colors.grey.shade300,
+                    color: _homeButtonGrey,
                     shape: const CircleBorder(),
-                    elevation: 2,
+                    elevation: 0,
                     child: InkWell(
                       customBorder: const CircleBorder(),
                       onTap: () async {
@@ -144,7 +153,7 @@ class HomeScreen extends StatelessWidget {
                       },
                       child: const Padding(
                         padding: EdgeInsets.all(12),
-                        child: Icon(Icons.close, color: Colors.black, size: 32),
+                        child: Icon(Icons.close, color: AppStyle.text, size: 32),
                       ),
                     ),
                   ),
@@ -158,18 +167,16 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-/// One button in the home page's centered column — same fixed width
-/// and text style (fontSize 22 bold) for every entry, so "Create
-/// Composition" and the four actions below it all read as one
-/// consistent set of choices. [color] varies per button (blue for
-/// the two composition-related actions, black for the two profile/
-/// library navigation actions, red for the destructive Exit) while
-/// everything else about the button stays identical.
+/// One button in the home page's centered column — the same fixed
+/// width, pill shape and bold text for every entry, so they all read
+/// as one consistent set of choices, all the same light grey with a
+/// blue icon.
 class _HomeMenuButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
   final Color textColor;
+  final Color iconColor;
   final VoidCallback onPressed;
 
   const _HomeMenuButton({
@@ -177,6 +184,7 @@ class _HomeMenuButton extends StatelessWidget {
     required this.label,
     required this.color,
     required this.textColor,
+    required this.iconColor,
     required this.onPressed,
   });
 
@@ -188,22 +196,22 @@ class _HomeMenuButton extends StatelessWidget {
     // a shorter one (e.g. "Profile") unless every button is
     // explicitly constrained to the SAME width like this.
     return SizedBox(
-      width: 350,
-      height: 80,
+      width: 380,
+      height: 76,
       child: ElevatedButton.icon(
         style: ElevatedButton.styleFrom(
           backgroundColor: color,
           foregroundColor: textColor,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
           minimumSize: const Size(double.infinity, 55),
-          // The same rounded shape as the buttons of the app's
-          // dialogs (noteValuesDialog) — Flutter's default.
+          // The same pill shape as the buttons of the app's dialogs.
+          shape: const StadiumBorder(),
+          textStyle: AppStyle.bodyBold.copyWith(fontSize: 24),
         ),
         onPressed: onPressed,
-        icon: Icon(icon, size: 26),
-        label: Text(
-          label,
-          style: const TextStyle(fontSize: 22),
-        ),
+        icon: Icon(icon, size: 30, color: iconColor),
+        label: Text(label),
       ),
     );
   }

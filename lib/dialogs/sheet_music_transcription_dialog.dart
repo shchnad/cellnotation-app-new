@@ -5,6 +5,7 @@ import '../models/time_signature.dart';
 import '../utils/cellnotation_transcription_parser.dart';
 import '../utils/notation_marks.dart';
 import '../omr/sheet_music_pdf_import_screen.dart';
+import '../utils/app_style.dart';
 
 /// Lets the person paste/type a transcription in the line-position
 /// notation worked out for reading directly off traditional sheet
@@ -47,12 +48,8 @@ void sheetMusicTranscriptionDialog({
             // Imports change the measures, so only in edit mode (not
             // while repeats are played out / arpeggios spread).
             if (controller.playbackExpanded) {
-              ScaffoldMessenger.of(dialogContext).showSnackBar(
-                const SnackBar(
-                  content: Text('Go back to edit mode first (pen icon).',
-                      style: TextStyle(fontSize: 22)),
-                ),
-              );
+              showAppMessage(
+                  dialogContext, 'Go back to edit mode first (pen icon).');
               return;
             }
             var text = textController.text;
@@ -60,26 +57,25 @@ void sheetMusicTranscriptionDialog({
             if (existing > 0 && replaceExisting) {
               final sure = await showDialog<bool>(
                 context: dialogContext,
-                builder: (c) => AlertDialog(
-                  backgroundColor: Colors.white,
-                  surfaceTintColor: Colors.white,
-                  title: const Text('Replace all measures?',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                builder: (c) => AppDialog(
+                  title: 'Replace all measures?',
+                  width: 400,
                   content: Text(
                     'All $existing measures and their notes will be deleted '
                         'and replaced by the transcription.',
-                    style: const TextStyle(fontSize: 22),
+                    textAlign: TextAlign.center,
+                    style: AppStyle.body,
                   ),
                   actions: [
-                    TextButton(
+                    AppButton(
+                      'Close',
+                      kind: AppButtonKind.secondary,
                       onPressed: () => Navigator.pop(c, false),
-                      child: const Text('Close',
-                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black)),
                     ),
-                    TextButton(
+                    AppButton(
+                      'Replace',
+                      kind: AppButtonKind.danger,
                       onPressed: () => Navigator.pop(c, true),
-                      child: const Text('Replace',
-                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.red)),
                     ),
                   ],
                 ),
@@ -173,19 +169,24 @@ void sheetMusicTranscriptionDialog({
             });
           }
 
+          // (An AlertDialog styled like AppDialog — not AppDialog itself,
+          // whose content scrolls: the text box here fills the height.)
           return AlertDialog(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.white,
-            actionsAlignment: MainAxisAlignment.center,
+            backgroundColor: AppStyle.background,
+            surfaceTintColor: AppStyle.background,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppStyle.dialogRadius),
+            ),
+            titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 6),
+            contentPadding: const EdgeInsets.fromLTRB(24, 10, 24, 10),
+            actionsPadding: const EdgeInsets.fromLTRB(24, 6, 24, 20),
             title: const Text(
               'Import Sheet Music Transcription',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
+              textAlign: TextAlign.center,
+              style: AppStyle.title,
             ),
             content: SizedBox(
-              width: 500,
+              width: 620,
               height: 500,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -196,19 +197,14 @@ void sheetMusicTranscriptionDialog({
                       const Expanded(
                         child: Text(
                           "Paste or type a transcription using the line-position notation.",
-                          style: TextStyle(fontSize: 22, color: Colors.black54),
+                          style: AppStyle.small,
                         ),
                       ),
-                      TextButton(
+                      const SizedBox(width: 10),
+                      AppButton(
+                        'Help',
+                        icon: Icons.help_outline,
                         onPressed: () => _showTranscriptionHelp(context),
-                        child: const Text(
-                          'Help',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blue,
-                          ),
-                        ),
                       ),
                     ],
                   ),
@@ -219,25 +215,26 @@ void sheetMusicTranscriptionDialog({
                       runSpacing: 6,
                       children: [
                         for (final replace in const [false, true])
-                          ChoiceChip(
-                            label: Text(
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: replaceExisting == replace
+                                  ? (replace ? AppStyle.danger : AppStyle.primary)
+                                  : AppStyle.pill,
+                              foregroundColor: replaceExisting == replace
+                                  ? Colors.white
+                                  : AppStyle.text,
+                              elevation: 0,
+                              shape: const StadiumBorder(),
+                              minimumSize: const Size(64, 48),
+                              textStyle: AppStyle.bodyBold.copyWith(fontSize: 20),
+                            ),
+                            onPressed: () =>
+                                setDialogState(() => replaceExisting = replace),
+                            child: Text(
                               replace
                                   ? 'Replace all measures'
                                   : 'Add after measure ${controller.measures.length}',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: replaceExisting == replace
-                                    ? Colors.white
-                                    : Colors.black,
-                              ),
                             ),
-                            selected: replaceExisting == replace,
-                            selectedColor: replace ? Colors.red : Colors.blue,
-                            backgroundColor: Colors.white,
-                            showCheckmark: false,
-                            onSelected: (_) =>
-                                setDialogState(() => replaceExisting = replace),
                           ),
                       ],
                     ),
@@ -253,9 +250,9 @@ void sheetMusicTranscriptionDialog({
                         fontSize: 18,
                         fontFamily: 'monospace',
                       ),
+                      // Filled, rounded, no lines — from the app theme.
                       decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        hintText: 'do major\nt3/4\nm1\nhr b1 rd4 b3 l2 d8 b3&1/2 l2 d8\nm2\nhr b1 l2/3 d4 b2 l2 d4 b3 l3/4 d4\nhl b1 (l-4/-3, l-3/-2, l-2/-1) d2d4\n...',
+                        hintText: 'do major\nt3/4\nm1\nhr b1 l2 d4 b3 l2 d8 b3&1/2 l2 d8\nm2\nhr b1 l2/3 d4 b2 l2 d4 b3 l3/4 d4\nhl b1 (l-4/-3, l-3/-2, l-2/-1) d2d4\n...',
                       ),
                     ),
                   ),
@@ -267,9 +264,9 @@ void sheetMusicTranscriptionDialog({
                           'read and ${parseErrors!.length == 1 ? 'was' : 'were'} '
                           'skipped — everything else below was still imported:',
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: Colors.red,
+                        color: AppStyle.danger,
                       ),
                     ),
                     SizedBox(
@@ -284,8 +281,8 @@ void sheetMusicTranscriptionDialog({
                                 child: Text(
                                   e.toString(),
                                   style: const TextStyle(
-                                    fontSize: 14,
-                                    color: Colors.red,
+                                    fontSize: 16,
+                                    color: AppStyle.danger,
                                   ),
                                 ),
                               ),
@@ -302,11 +299,11 @@ void sheetMusicTranscriptionDialog({
                           : 'Imported with ${importWarnings!.length} '
                           'warning${importWarnings!.length == 1 ? '' : 's'}:',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: importWarnings!.isEmpty
-                            ? Colors.green
-                            : Colors.orange,
+                            ? AppStyle.green
+                            : const Color(0xFFBA7517),
                       ),
                     ),
                     if (importWarnings!.isNotEmpty)
@@ -322,8 +319,8 @@ void sheetMusicTranscriptionDialog({
                                   child: Text(
                                     w,
                                     style: const TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.orange,
+                                      fontSize: 16,
+                                      color: Color(0xFFBA7517),
                                     ),
                                   ),
                                 ),
@@ -336,79 +333,68 @@ void sheetMusicTranscriptionDialog({
               ),
             ),
             actions: [
-              // Reads the notes from a PDF of the sheet music (on the
-              // tablet, or with AI) and puts the result in the box
-              // above, to check and then Import as usual.
-              TextButton(
-                onPressed: () async {
-                  final text = await Navigator.of(dialogContext).push<String>(
-                    MaterialPageRoute(
-                      builder: (_) => SheetMusicPdfImportScreen(
-                        scales: controller.availableScales,
-                      ),
+              Row(
+                children: [
+                  // Reads the notes from a PDF of the sheet music (on the
+                  // tablet, or with AI) and puts the result in the box
+                  // above, to check and then Import as usual.
+                  Expanded(
+                    child: AppButton(
+                      'From PDF',
+                      icon: Icons.picture_as_pdf_outlined,
+                      onPressed: () async {
+                        final text =
+                        await Navigator.of(dialogContext).push<String>(
+                          MaterialPageRoute(
+                            builder: (_) => SheetMusicPdfImportScreen(
+                              scales: controller.availableScales,
+                            ),
+                          ),
+                        );
+                        if (text == null || text.isEmpty) return;
+                        setDialogState(() {
+                          textController.text = text;
+                          parseErrors = null;
+                          importWarnings = null;
+                          imported = false;
+                        });
+                      },
                     ),
-                  );
-                  if (text == null || text.isEmpty) return;
-                  setDialogState(() {
-                    textController.text = text;
-                    parseErrors = null;
-                    importWarnings = null;
-                    imported = false;
-                  });
-                },
-                child: const Text(
-                  'From PDF',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
                   ),
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  setDialogState(() {
-                    textController.clear();
-                    // Wiped alongside the text, per request — an
-                    // old error/warning list left over from a
-                    // PREVIOUS paste would otherwise still be shown
-                    // underneath the now-empty text box, which reads
-                    // as stale/confusing rather than a clean slate.
-                    parseErrors = null;
-                    importWarnings = null;
-                    imported = false;
-                  });
-                },
-                child: const Text(
-                  'Clear',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.red,
+                  const SizedBox(width: AppStyle.gap),
+                  Expanded(
+                    child: AppButton(
+                      'Clear',
+                      kind: AppButtonKind.danger,
+                      onPressed: () {
+                        setDialogState(() {
+                          textController.clear();
+                          // An old error/warning list from a PREVIOUS
+                          // paste is wiped with the text.
+                          parseErrors = null;
+                          importWarnings = null;
+                          imported = false;
+                        });
+                      },
+                    ),
                   ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text(
-                  'Close',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
+                  const SizedBox(width: AppStyle.gap),
+                  Expanded(
+                    child: AppButton(
+                      'Close',
+                      kind: AppButtonKind.secondary,
+                      onPressed: () => Navigator.pop(dialogContext),
+                    ),
                   ),
-                ),
-              ),
-              TextButton(
-                onPressed: runImport,
-                child: const Text(
-                  'Import',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue,
+                  const SizedBox(width: AppStyle.gap),
+                  Expanded(
+                    child: AppButton(
+                      'Import',
+                      kind: AppButtonKind.primary,
+                      onPressed: runImport,
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           );
@@ -427,17 +413,11 @@ void sheetMusicTranscriptionDialog({
 void _showTranscriptionHelp(BuildContext context) {
   showDialog(
     context: context,
-    builder: (helpContext) => AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      actionsAlignment: MainAxisAlignment.center,
-      title: const Text(
-        'How to Transcribe',
-        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-      ),
+    builder: (helpContext) => AppDialog(
+      title: 'How to Transcribe',
+      width: 560,
       content: SizedBox(
-        width: 500,
-        height: 800,
+        height: MediaQuery.of(helpContext).size.height * 0.65,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,7 +464,8 @@ void _showTranscriptionHelp(BuildContext context) {
                       '"b1&3/4" marks a note starting three quarters of the way through beat 1.\n'
                       '"b2&1/3" marks a note starting one third of the way through beat 2 (a triplet).\n\n'
                       'Example in 4/4:\n'
-                      'b1 l0 d8  b1&1/2 l2 d8  b2 l3/4 d8:3  b2&1/3 l5+ d8:3  b2&2/3 l4 d8:3  b3 rd4  b4 l0 d8  b4&1/2 rd8'),
+                      'b1 l0 d8  b1&1/2 l2 d8  b2 l3/4 d8:3  b2&1/3 l5+ d8:3  b2&2/3 l4 d8:3  b3 l3 d4  b4 l0 d8\n\n'
+                      'There is no sign for a rest: a silence is simply a beat (or part of a beat) with no note written on it.'),
               _HelpSection(
                   title: 'Note',
                   body:
@@ -591,18 +572,6 @@ void _showTranscriptionHelp(BuildContext context) {
                       'with a sharp (-1/-2+) and a quarter-note duration (d4) — a quarter-note Sol-sharp in octave 3.\n'
                       '"l0xd1" represents the note on line 0 with a natural (0x) and a whole-note duration (d1) — '
                       'a whole-note Do in octave 4.'
-              ),
-              _HelpSection(
-                  title: 'Rests',
-                  body:
-                  'A rest is represented by "r" followed by "d" and the duration:\n'
-                      '"rd1" — a whole rest.\n'
-                      '"rd2" — a half rest.\n'
-                      '"rd4" — a quarter rest.\n'
-                      '"rd8" — an eighth rest.\n'
-                      '"rd16" — a sixteenth rest.\n'
-                      '"rd32" — a thirty-second rest.\n'
-                      '"rd64" — a sixty-fourth rest.\n'
               ),
               _HelpSection(
                 title: 'Repeats',
@@ -743,16 +712,10 @@ void _showTranscriptionHelp(BuildContext context) {
         ),
       ),
       actions: [
-        TextButton(
+        AppButton(
+          'Close',
+          kind: AppButtonKind.secondary,
           onPressed: () => Navigator.pop(helpContext),
-          child: const Text(
-            'Close',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
-            ),
-          ),
         ),
       ],
     ),
@@ -775,17 +738,10 @@ class _HelpSection extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Colors.blue,
-            ),
+            style: AppStyle.bodyBold.copyWith(color: AppStyle.primary),
           ),
           const SizedBox(height: 4),
-          Text(
-            body,
-            style: const TextStyle(fontSize: 22, color: Colors.black87),
-          ),
+          Text(body, style: AppStyle.body),
         ],
       ),
     );

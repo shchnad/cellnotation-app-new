@@ -3,12 +3,17 @@ import 'package:flutter/material.dart';
 import '../controllers/composition_controller.dart';
 import '../enums/musical_dynamic.dart';
 import '../models/dynamic_event.dart';
+import '../utils/app_style.dart';
 import 'clean_marks_dialog.dart';
 
-/// Set Dynamic: a grid of the dynamics (pp, p, mp, mf, f, ff …) for
-/// the beat at [tick], with Delete (this beat's dynamic), Clean (the
-/// dynamics of a range of measures, all by default) and Close — the
-/// same shape as dynamicChangeDialog and pedalDialog.
+/// Set Dynamic: the dynamics (pp, p, mp, mf, f, ff …) for the beat at
+/// [tick], with Delete (this beat's dynamic), Clean (the dynamics of a
+/// range of measures, all by default) and Close — the same shape as
+/// dynamicChangeDialog and pedalDialog.
+///
+/// In the app's common design (see app_style.dart): the dynamics are
+/// pills in three columns, written in italics as in printed music (the
+/// current one blue); Delete and Clean are light red, Close outlined.
 void dynamicDialog(
     BuildContext context,
     CompositionController controller,
@@ -25,102 +30,65 @@ void dynamicDialog(
         }
       }
 
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-
-        title: const Text(
-          "Select Dynamic",
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
+      Widget levelButton(MusicalDynamic level) {
+        final selected = currentEvent?.musical_dynamic == level;
+        return SizedBox(
+          width: 104,
+          height: 64,
+          child: ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: selected ? AppStyle.primary : AppStyle.pill,
+              foregroundColor: selected ? Colors.white : AppStyle.text,
+              elevation: 0,
+              shape: const StadiumBorder(),
+              padding: EdgeInsets.zero,
+              textStyle: AppStyle.bodyBold.copyWith(
+                fontStyle: FontStyle.italic,
+                fontSize: 26,
+              ),
+            ),
+            onPressed: () {
+              controller.updateDynamicEvent(tick, level);
+              Navigator.pop(context);
+            },
+            child: Text(level.abbreviation, textAlign: TextAlign.center),
           ),
-        ),
+        );
+      }
 
-        content: SizedBox(
-          width: 320,
-          child: GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            mainAxisSpacing: 6,
-            crossAxisSpacing: 6,
-            childAspectRatio: 2,
-            children: MusicalDynamic.values.map((level) {
-              final selected = currentEvent?.musical_dynamic == level;
-              return ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey.shade300,
-                  minimumSize: const Size(0, 36),
-                  padding: EdgeInsets.zero,
-                ),
-                onPressed: () {
-                  controller.updateDynamicEvent(tick, level);
-                  Navigator.pop(context);
-                },
-                child: SizedBox.expand(
-                  child: Center(
-                    child: Text(
-                      level.abbreviation,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.bold,
-                        color: selected ? Colors.blue : Colors.black,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
+      return AppDialog(
+        title: 'Select Dynamic',
+        width: 360,
+        content: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final level in MusicalDynamic.values) levelButton(level),
+          ],
         ),
-
         actions: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              TextButton(
-                onPressed: currentEvent == null
-                    ? null
-                    : () {
-                  controller.deleteDynamicEvent(tick);
-                  Navigator.pop(context);
-                },
-                child: const Text(
-                  "Delete",
-                  style: TextStyle(
-                    fontSize: 22,
-                    color: Colors.red,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-
-              // Remove the dynamics from a range of measures (all by
-              // default).
-              cleanMarksButton(
-                context: context,
-                controller: controller,
-                kind: CleanMarks.dynamics,
-              ),
-
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                },
-                child: const Text(
-                  "Close",
-                  style: TextStyle(
-                    fontSize: 22,
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
+          AppButton(
+            'Delete',
+            kind: AppButtonKind.danger,
+            onPressed: currentEvent == null
+                ? null
+                : () {
+              controller.deleteDynamicEvent(tick);
+              Navigator.pop(context);
+            },
+          ),
+          // Remove the dynamics from a range of measures (all by
+          // default).
+          cleanMarksButton(
+            context: context,
+            controller: controller,
+            kind: CleanMarks.dynamics,
+          ),
+          AppButton(
+            'Close',
+            kind: AppButtonKind.secondary,
+            onPressed: () => Navigator.pop(context),
           ),
         ],
       );

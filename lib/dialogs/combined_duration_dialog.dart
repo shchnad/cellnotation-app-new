@@ -4,6 +4,7 @@ import '../controllers/composition_controller.dart';
 import '../enums/note_duration.dart';
 import '../models/note.dart';
 import '../models/note_import.dart';
+import '../utils/app_style.dart';
 
 /// Lets the person build up [note]'s duration as the SUM of two or
 /// more standard NoteDuration values — for a note that's really a tie
@@ -21,6 +22,11 @@ import '../models/note_import.dart';
 /// below) — the whole point of combining is to finish editing that
 /// note's duration, so there's nothing left to do in either dialog
 /// once it's set.
+///
+/// In the app's common design (see app_style.dart): the durations are
+/// pills (the ones in the combination blue), the combination is a row
+/// of blue pills with a × to remove one, and Clear (light red), Cancel
+/// and Apply (blue) are at the bottom.
 void combinedDurationDialog({
   required BuildContext context,
   required CompositionController controller,
@@ -41,194 +47,112 @@ void combinedDurationDialog({
           final totalTicks =
           combination.fold<int>(0, (sum, d) => sum + d.ticks);
 
-          return AlertDialog(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.white,
+          return AppDialog(
+            title: 'Set Duration',
+            width: 400,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // CURRENT COMBINATION — readable summary, updates live
+                // as durations are added/removed below.
+                Text(
+                  combination.isEmpty
+                      ? 'none'
+                      : combination.map((d) => d.label).join(' + '),
+                  textAlign: TextAlign.center,
+                  style: AppStyle.valueStyle,
+                ),
+                const SizedBox(height: 14),
 
-            title: const Text(
-              "Set Duration",
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
+                // PICKER — tapping a duration ADDS it (never replaces
+                // the running combination). A duration already part of
+                // the combination is blue.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final d in NoteDuration.values)
+                      AppChoice(
+                        d.label,
+                        width: 118,
+                        selected: combination.contains(d),
+                        onTap: () => setState(() => combination.add(d)),
+                      ),
+                  ],
+                ),
 
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+                const SizedBox(height: 16),
 
-                  const SizedBox(height: 12),
-
-                  // CURRENT COMBINATION — readable summary, updates
-                  // live as durations are added/removed below.
-                  Text(
-                    combination.isEmpty
-                        ? 'Current: none'
-                        : 'Current: ${combination.map((d) => d.label).join(' + ')}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.blue,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // PICKER GRID — tapping a duration ADDS it (never
-                  // replaces the running combination), matching the
-                  // "keep tapping to build up the total" model this
-                  // whole dialog is built around. A duration already
-                  // part of the combination is highlighted in blue,
-                  // so it's clear at a glance which ones are active.
-                  GridView.count(
-                    crossAxisCount: 3,
-                    shrinkWrap: true,
-                    mainAxisSpacing: 6,
-                    crossAxisSpacing: 6,
-                    childAspectRatio: 2,
-                    children: NoteDuration.values.map((d) {
-                      final isActive = combination.contains(d);
-                      return ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.grey.shade300,
-                          minimumSize: const Size(0, 36),
-                          padding: EdgeInsets.zero,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            combination.add(d);
-                          });
-                        },
-                        child: Text(
-                          d.label,
-                          style: TextStyle(
-                            fontSize: 22,
-                            color: isActive ? Colors.blue : Colors.black,
-                            fontWeight: FontWeight.bold,
+                // THE COMBINATION — tap one to remove just that one
+                // instance (not every instance of that duration, if it
+                // was added more than once).
+                if (combination.isNotEmpty) ...[
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (int i = 0; i < combination.length; i++)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppStyle.primarySoft,
+                            foregroundColor: AppStyle.primary,
+                            elevation: 0,
+                            shape: const StadiumBorder(),
+                            minimumSize: const Size(0, 44),
+                            textStyle: AppStyle.bodyBold,
                           ),
+                          onPressed: () =>
+                              setState(() => combination.removeAt(i)),
+                          icon: const Icon(Icons.close, size: 22),
+                          label: Text(combination[i].label),
                         ),
-                      );
-                    }).toList(),
+                    ],
                   ),
-
-                  const SizedBox(height: 12),
-
-                  // CURRENT COMBINATION — tap a chip to remove just
-                  // that one instance (not every instance of that
-                  // duration, if it was added more than once).
-                  if (combination.isNotEmpty)
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (int i = 0; i < combination.length; i++)
-                          ActionChip(
-                            label: Text(
-                              combination[i].label,
-                              style: const TextStyle(fontSize: 16),
-                            ),
-                            onPressed: () {
-                              setState(() {
-                                combination.removeAt(i);
-                              });
-                            },
-                          ),
-                      ],
-                    )
-                  else
-                    const Text(
-                      'No durations added yet.',
-                      style: TextStyle(fontSize: 22, color: Colors.black),
-                    ),
-
                   const SizedBox(height: 8),
-
-                  // Text(
-                  //   'Total: $totalTicks ticks',
-                  //   style: const TextStyle(
-                  //     fontSize: 16,
-                  //     fontWeight: FontWeight.bold,
-                  //     color: Colors.black54,
-                  //   ),
-                  // ),
-
-                  // const SizedBox(height: 8),
-
-                  if (combination.isNotEmpty)
-                    const Text(
-                      'tap duration in the line to delete it',
-                      style: TextStyle(fontSize: 22, color: Colors.black),
-                    ),
-                ],
-              ),
+                  const Text(
+                    'Tap a duration in the line to delete it',
+                    textAlign: TextAlign.center,
+                    style: AppStyle.small,
+                  ),
+                ] else
+                  const Text(
+                    'No durations added yet.',
+                    textAlign: TextAlign.center,
+                    style: AppStyle.small,
+                  ),
+              ],
             ),
-
             actions: [
-              const Divider(thickness: 1.0),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: combination.isEmpty
-                        ? null
-                        : () => setState(() => combination.clear()),
-                    child: const Text(
-                      "Clear",
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.red,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text(
-                      "Cancel",
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      if (totalTicks == 0) {
-                        ScaffoldMessenger.of(dialogContext).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Please choose some duration',
-                              style: TextStyle(fontSize: 22),
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      controller.setNoteDurationTicks(note, totalTicks);
-                      // Closes this dialog, then the NoteDialog it was
-                      // opened from too (via the caller's own
-                      // context) — per request, setting the
-                      // combination finishes the whole editing flow
-                      // rather than dropping back to NoteDialog.
-                      Navigator.pop(dialogContext);
-                      Navigator.pop(context);
-                    },
-                    child: Text(
-                      "Apply",
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color:  combination.isNotEmpty ? Colors.black : Colors.grey,
-                      ),
-                    ),
-                  ),
-                ],
+              AppButton(
+                'Clear',
+                kind: AppButtonKind.danger,
+                onPressed: combination.isEmpty
+                    ? null
+                    : () => setState(() => combination.clear()),
+              ),
+              AppButton(
+                'Cancel',
+                kind: AppButtonKind.secondary,
+                onPressed: () => Navigator.pop(dialogContext),
+              ),
+              AppButton(
+                'Apply',
+                kind: AppButtonKind.primary,
+                onPressed: () {
+                  if (totalTicks == 0) {
+                    showAppMessage(dialogContext, 'Please choose some duration');
+                    return;
+                  }
+                  controller.setNoteDurationTicks(note, totalTicks);
+                  // Closes this dialog, then the NoteDialog it was
+                  // opened from too (via the caller's own context) —
+                  // setting the combination finishes the whole editing
+                  // flow rather than dropping back to NoteDialog.
+                  Navigator.pop(dialogContext);
+                  Navigator.pop(context);
+                },
               ),
             ],
           );

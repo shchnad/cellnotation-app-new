@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 import 'measure_range_dialog.dart';
 
 /// Which marks the "Clean" button of a dialog removes.
@@ -52,12 +53,17 @@ void cleanMarksRangeDialog({
 /// and Select Dynamic Change dialogs: closes that dialog and opens
 /// [cleanMarksRangeDialog]. [context] is the context the dialog was
 /// opened with (it stays valid after the dialog closes).
+///
+/// In the app's common design (see app_style.dart): a light red pill,
+/// like Delete — it removes marks.
 Widget cleanMarksButton({
   required BuildContext context,
   required CompositionController controller,
   required CleanMarks kind,
 }) {
-  return TextButton(
+  return AppButton(
+    'Clean',
+    kind: AppButtonKind.danger,
     onPressed: () {
       Navigator.pop(context);
       cleanMarksRangeDialog(
@@ -66,13 +72,5 @@ Widget cleanMarksButton({
         kind: kind,
       );
     },
-    child: const Text(
-      "Clean",
-      style: TextStyle(
-        fontSize: 22,
-        color: Colors.black,
-        fontWeight: FontWeight.bold,
-      ),
-    ),
   );
 }

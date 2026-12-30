@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 
 /// Opens from the Play icon (see CompositionScreen): lets the person
 /// choose how fast to scroll before playback starts. One button per
@@ -12,6 +13,8 @@ import '../controllers/composition_controller.dart';
 ///
 /// Tapping a speed only changes this dialog (fast); the composition
 /// gets the new speed once, when the dialog closes (Play or Close).
+///
+/// Built with the app's common design (see app_style.dart).
 void scrollSpeedDialog(
     BuildContext context,
     CompositionController controller, {
@@ -25,130 +28,69 @@ void scrollSpeedDialog(
       return StatefulBuilder(
         builder: (context, setState) {
           Widget speedButton(int l) {
-            final selected = l == level;
             final percent = CompositionController.percentForLevel(l);
             return Padding(
               // (tight, so the 7 speeds of a column fit on the screen)
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: SizedBox(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: AppChoice(
+                '$percent %',
                 width: 130,
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: selected ? Colors.blue : Colors.white,
-                    side: const BorderSide(color: Colors.blue, width: 1.5),
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                  ),
-                  onPressed: () => setState(() => level = l),
-                  child: Text(
-                    '$percent %',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: selected ? Colors.white : Colors.blue,
-                    ),
-                  ),
-                ),
+                selected: l == level,
+                onTap: () => setState(() => level = l),
               ),
             );
           }
 
-          const labelStyle = TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
+          Widget column(String label, List<Widget> buttons) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(label, style: AppStyle.small),
+              const SizedBox(height: 6),
+              ...buttons,
+            ],
           );
 
-          return AlertDialog(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.white,
-            title: const Center(
-              child: Text(
-                "Set Scroll Speed",
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            content: SingleChildScrollView(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // SLOWER
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Slower', style: labelStyle),
-                      const SizedBox(height: 6),
-                      for (int l = -1;
-                      l >= CompositionController.minPlaybackSpeedLevel;
-                      l--)
-                        speedButton(l),
-                    ],
-                  ),
-                  const SizedBox(width: 16),
-                  // TEMPO (reset)
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Tempo', style: labelStyle),
-                      const SizedBox(height: 6),
-                      speedButton(0),
-                    ],
-                  ),
-                  const SizedBox(width: 16),
-                  // FASTER
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Faster', style: labelStyle),
-                      const SizedBox(height: 6),
-                      for (int l = 1;
-                      l <= CompositionController.maxPlaybackSpeedLevel;
-                      l++)
-                        speedButton(l),
-                    ],
-                  ),
-                ],
-              ),
+          return AppDialog(
+            title: 'Set Scroll Speed',
+            content: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                column('Slower', [
+                  for (int l = -1;
+                  l >= CompositionController.minPlaybackSpeedLevel;
+                  l--)
+                    speedButton(l),
+                ]),
+                const SizedBox(width: 16),
+                column('Tempo', [speedButton(0)]),
+                const SizedBox(width: 16),
+                column('Faster', [
+                  for (int l = 1;
+                  l <= CompositionController.maxPlaybackSpeedLevel;
+                  l++)
+                    speedButton(l),
+                ]),
+              ],
             ),
             actions: [
-              const Divider(thickness: 1.0),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(dialogContext);
-                      controller.setPlaybackSpeedLevel(level);
-                    },
-                    child: const Text(
-                      "Close",
-                      style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(dialogContext);
-                      controller.setPlaybackSpeedLevel(level);
-                      onPlay();
-                    },
-                    child: const Text(
-                      "Play",
-                      style: TextStyle(
-                        color: Colors.green,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+              AppButton(
+                'Close',
+                kind: AppButtonKind.secondary,
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  controller.setPlaybackSpeedLevel(level);
+                },
+              ),
+              AppButton(
+                'Play',
+                kind: AppButtonKind.primary,
+                icon: Icons.play_arrow,
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  controller.setPlaybackSpeedLevel(level);
+                  onPlay();
+                },
               ),
             ],
           );

@@ -10,6 +10,7 @@ import '../enums/articulation.dart';
 import '../enums/hand.dart';
 import '../models/note.dart';
 import '../utils/app_colors.dart';
+import '../utils/app_style.dart';
 
 // Height of the strip reserved above each note for drawing staccato /
 // tenuto / marcato / accent marks.
@@ -68,9 +69,9 @@ TextStyle _fingerTextStyle(double fontSize, bool isDarkMode, Hand hand) =>
 Color _fingerColor(Hand hand, bool isDarkMode) {
   switch (hand) {
     case Hand.right:
-      return isDarkMode ? Colors.lightGreenAccent : Colors.green.shade700;
+      return isDarkMode ? Colors.lightGreenAccent : AppStyle.green;
     case Hand.left:
-      return isDarkMode ? Colors.lightBlueAccent : Colors.blue.shade700;
+      return isDarkMode ? Colors.lightBlueAccent : AppStyle.primary;
     case Hand.additional:
       return isDarkMode ? Colors.orange : Colors.red;
   }
@@ -205,7 +206,7 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
     switch (widget.note.articulation) {
       case Articulation.sforzando:
         return Border.all(
-          color: Colors.green,
+          color: AppStyle.green,
           width: 3,
         );
       case Articulation.staccato:
@@ -408,6 +409,8 @@ class _NoteBlockWidgetState extends State<NoteBlockWidget> {
     // always black, so it stays readable in dark mode too.
     final showsAlterationColor = controller.highlightAccidentalNotes &&
         interactionNote.accidental != null;
+    // White on the dark cells of light mode, black on the light cells
+    // of dark mode (see AppColors.noteText).
     final pitchTextColor = showsAlterationColor
         ? Colors.black
         : AppColors.noteText(controller.isDarkMode);

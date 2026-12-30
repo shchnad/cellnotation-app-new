@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 
 /// The colour of repeats (reprise) in the app: the same green as the
-/// reprise signs on the grid.
-const Color _green = Colors.green;
+/// reprise signs on the grid (used for the repeat icons in the list).
+const Color _green = AppStyle.green;
 
 /// Repeats (reprises). Four kinds can be set:
 ///  1. Simple reprise — 𝄆 … 𝄇 around a range of measures.
@@ -14,7 +15,12 @@ const Color _green = Colors.green;
 ///
 /// In edit mode only the signs are shown. In playback mode (Scroll
 /// Lock on) the repeated measures are inserted as temporary copies with
-/// red numbers, and removed again when going back to edit mode.
+/// green numbers, and removed again when going back to edit mode.
+///
+/// In the app's common design (see app_style.dart): the kinds of
+/// repeat are pills (the chosen one blue), measure numbers rounded grey
+/// fields, the repeats already set grey cards, Close (outlined) and Add
+/// (blue) at the bottom.
 Future<void> repeatsDialog(BuildContext context, CompositionController controller) {
   return showDialog(
     context: context,
@@ -173,36 +179,30 @@ class _RepeatsDialogState extends State<_RepeatsDialog> {
     });
   }
 
-  void _message(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 2),
-        content: Text(text, style: const TextStyle(fontSize: 22)),
-      ),
-    );
-  }
+  void _message(String text) => showAppMessage(context, text);
 
   /// One measure-number box; [label] (e.g. "start") stays shown above
   /// the number.
   Widget _box(_Field f, {String? label}) {
     return SizedBox(
       width: 110,
-      child: TextField(
-        controller: f.text,
-        keyboardType: TextInputType.number,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 22,
-          color: _green,
-          fontWeight: FontWeight.bold,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          border: const OutlineInputBorder(),
-          labelText: label,
-          labelStyle: const TextStyle(fontSize: 22, color: Colors.black54),
-          floatingLabelBehavior: FloatingLabelBehavior.always,
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (label != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(label, style: AppStyle.small),
+            ),
+          TextField(
+            controller: f.text,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            style: AppStyle.valueStyle,
+            // Filled, rounded, no lines — from the app theme.
+            decoration: const InputDecoration(),
+          ),
+        ],
       ),
     );
   }
@@ -214,7 +214,7 @@ class _RepeatsDialogState extends State<_RepeatsDialog> {
       child: Row(
         children: [
           Expanded(
-            child: Text(name, style: const TextStyle(fontSize: 22, color: Colors.black)),
+            child: Text(name, style: AppStyle.body),
           ),
           _box(start, label: 'start'),
           const SizedBox(width: 12),
@@ -229,26 +229,8 @@ class _RepeatsDialogState extends State<_RepeatsDialog> {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          Expanded(
-            child: Text(f.label, style: const TextStyle(fontSize: 22, color: Colors.black)),
-          ),
-          SizedBox(
-            width: 110,
-            child: TextField(
-              controller: f.text,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 22,
-                color: _green,
-                fontWeight: FontWeight.bold,
-              ),
-              decoration: const InputDecoration(
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ),
+          Expanded(child: Text(f.label, style: AppStyle.body)),
+          _box(f),
         ],
       ),
     );
@@ -258,127 +240,114 @@ class _RepeatsDialogState extends State<_RepeatsDialog> {
   Widget build(BuildContext context) {
     final locked = c.playbackExpanded;
     final existing = locked ? const <Reprise>[] : c.reprises;
-    return AlertDialog(
+    return AppDialog(
       alignment: Alignment.topCenter,
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      title: const Text(
-        'Repeats',
+      title: 'Repeats',
+      width: MediaQuery.of(context).size.width * 0.70,
+      content: locked
+          ? const Text(
+        'Repeats can be set in edit mode only. Turn off Scroll '
+            'Lock first — the repeated measures added for playback '
+            'are then removed and the signs come back.',
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
-      ),
-      content: SingleChildScrollView(
-        child: SizedBox(
-          width: MediaQuery.of(context).size.width * 0.70,
-          child: locked
-              ? const Text(
-            'Repeats can be set in edit mode only. Turn off Scroll '
-                'Lock first — the repeated measures added for playback '
-                'are then removed and the signs come back.',
-            style: TextStyle(fontSize: 22, color: Colors.black),
-          )
-              : Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'The composition has ${c.measures.length} '
-                    'measure${c.measures.length == 1 ? '' : 's'}.',
-                style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black),
-              ),
-              const SizedBox(height: 10),
-              // Repeats already set.
-              if (existing.isEmpty)
-                const Text('No repeats set yet.',
-                    style: TextStyle(fontSize: 22, color: Colors.black54))
-              else
-                for (final r in existing)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    leading: Icon(Icons.repeat,
-                        color: Colors.green, size: 28),
-                    title: Text(_typeName(r.type),
-                        style: const TextStyle(
-                            fontSize: 22, fontWeight: FontWeight.bold)),
-                    subtitle: Text(_describe(r),
-                        style: const TextStyle(fontSize: 22)),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.green, size: 28),
+        style: AppStyle.body,
+      )
+          : Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'The composition has ${c.measures.length} '
+                'measure${c.measures.length == 1 ? '' : 's'}.',
+            textAlign: TextAlign.center,
+            style: AppStyle.small,
+          ),
+          const SizedBox(height: 12),
+          // Repeats already set — one grey card each.
+          if (existing.isEmpty)
+            const Text(
+              'No repeats set yet.',
+              textAlign: TextAlign.center,
+              style: AppStyle.small,
+            )
+          else
+            for (final r in existing)
+              Container(
+                margin: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: AppStyle.pill,
+                  borderRadius:
+                  BorderRadius.circular(AppStyle.fieldRadius),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.repeat, color: _green, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(_typeName(r.type),
+                              style: AppStyle.bodyBold),
+                          Text(_describe(r), style: AppStyle.valueStyle),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline,
+                          color: AppStyle.danger, size: 30),
                       tooltip: 'Remove',
                       onPressed: () => setState(() => c.removeReprise(r)),
                     ),
-                  ),
-              const Divider(thickness: 1),
-              const Text('Add a repeat',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              // The kind of repeat: the same buttons as noteValuesDialog —
-              // grey, the chosen one with green text.
-              for (final t in RepriseType.values)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.grey.shade300,
-                      minimumSize: const Size(double.infinity, 55),
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                    ),
-                    onPressed: () => setState(() => _type = t),
-                    child: Text(
-                      _typeName(t),
-                      style: TextStyle(
-                        fontSize: 22,
-                        color: t == _type ? _green : Colors.black,
-                      ),
-                    ),
-                  ),
+                  ],
                 ),
-              const SizedBox(height: 6),
-              if (_type == RepriseType.voltas) ...[
-                _numberField(_voltas[0]),
-                _rangeRow('Volta 1', _voltas[1], _voltas[2]),
-                _rangeRow('Volta 2', _voltas[3], _voltas[4]),
-              ] else
-                for (final f in _fields) _numberField(f),
-              const SizedBox(height: 6),
-              const Text(
-                'Measure numbers as shown on the grid. The repeated '
-                    'measures are added only while playing (Scroll Lock on), '
-                    'with red numbers.',
-                style: TextStyle(fontSize: 22, color: Colors.black54),
               ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        const Divider(thickness: 1.0),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text(
-                'Close',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
+          const Divider(height: 28),
+          const Text('Add a repeat', style: AppStyle.bodyBold),
+          const SizedBox(height: 8),
+          // The kind of repeat: pills, the chosen one blue.
+          for (final t in RepriseType.values)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: SizedBox(
+                height: 56,
+                child: AppChoice(
+                  _typeName(t),
+                  selected: t == _type,
+                  onTap: () => setState(() => _type = t),
+                ),
               ),
             ),
-            if (!locked)
-              TextButton(
-                onPressed: _add,
-                child: const Text(
-                  'Add',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _green),
-                ),
-              ),
-          ],
+          const SizedBox(height: 8),
+          if (_type == RepriseType.voltas) ...[
+            _numberField(_voltas[0]),
+            _rangeRow('Volta 1', _voltas[1], _voltas[2]),
+            _rangeRow('Volta 2', _voltas[3], _voltas[4]),
+          ] else
+            for (final f in _fields) _numberField(f),
+          const SizedBox(height: 10),
+          const Text(
+            'Measure numbers as shown on the grid. The repeated '
+                'measures are added only while playing (Scroll Lock on), '
+                'with green numbers.',
+            textAlign: TextAlign.center,
+            style: AppStyle.small,
+          ),
+        ],
+      ),
+      actions: [
+        AppButton(
+          'Close',
+          kind: AppButtonKind.secondary,
+          onPressed: () => Navigator.pop(context),
         ),
+        if (!locked)
+          AppButton(
+            'Add',
+            kind: AppButtonKind.primary,
+            onPressed: _add,
+          ),
       ],
     );
   }

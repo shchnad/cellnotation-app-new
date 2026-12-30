@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 
 /// Shown right before saving if any measure's scale has been
 /// raised/lowered away from its original. Since raiseAllScales/
@@ -13,12 +14,16 @@ import '../controllers/composition_controller.dart';
 ///  - `false` → user chose to REVERT every drifted measure back to its
 ///              original scale before saving
 ///  - `null`  → user cancelled the save entirely
+///
+/// In the app's common design (see app_style.dart): an arrow icon
+/// showing the direction, the question, and Cancel (outlined), Revert
+/// and Save (light red), Keep and Save (blue).
 Future<bool?> scaleChangeWarningDialog({
   required BuildContext context,
   required CompositionController controller,
   required List<int> driftMeasureIndices,
 }) {
-  // All drifted measures should carry the same delta (see class doc
+  // All drifted measures should carry the same delta (see the doc
   // above) — the first one is representative.
   final delta = driftMeasureIndices.isEmpty
       ? 0
@@ -30,66 +35,42 @@ Future<bool?> scaleChangeWarningDialog({
   return showDialog<bool?>(
     context: context,
     builder: (_) {
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text(
-          'Scale Changed',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
-        ),
-        content: SizedBox(
-          width: 400,
-          child: Text(
-            'The initial scale was changed by $amount $unit $direction. '
-                'Keep the change, or revert back to the original scale '
-                'before saving?',
-            style: const TextStyle(fontSize: 22, color: Colors.black),
-          ),
+      return AppDialog(
+        title: 'Scale Changed',
+        width: 540,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              delta > 0 ? Icons.arrow_upward : Icons.arrow_downward,
+              size: 52,
+              color: AppStyle.primary,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'The initial scale was changed by $amount $unit $direction. '
+                  'Keep the change, or revert back to the original scale '
+                  'before saving?',
+              textAlign: TextAlign.center,
+              style: AppStyle.body,
+            ),
+          ],
         ),
         actions: [
-          const Divider(thickness: 1.0),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, null),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text(
-                  'Revert and Save',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.red,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text(
-                  'Keep and Save',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue,
-                  ),
-                ),
-              ),
-            ],
+          AppButton(
+            'Cancel',
+            kind: AppButtonKind.secondary,
+            onPressed: () => Navigator.pop(context, null),
+          ),
+          AppButton(
+            'Revert and Save',
+            kind: AppButtonKind.danger,
+            onPressed: () => Navigator.pop(context, false),
+          ),
+          AppButton(
+            'Keep and Save',
+            kind: AppButtonKind.primary,
+            onPressed: () => Navigator.pop(context, true),
           ),
         ],
       );

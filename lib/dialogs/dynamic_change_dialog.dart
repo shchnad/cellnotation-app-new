@@ -1,24 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:music_composer/enums/dynamic_change.dart';
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 import 'clean_marks_dialog.dart';
-import '../enums/musical_dynamic.dart';
 import '../models/dynamic_change_event.dart';
-import '../models/dynamic_event.dart';
 
-
+/// "Select Dynamic Change" (crescendo / diminuendo start and finish),
+/// in the app's common design (see app_style.dart): the choices are
+/// pills in two columns (the current one blue), with Delete and Clean
+/// (light red) and Close at the bottom.
 void dynamicChangeDialog(
     BuildContext context,
     CompositionController controller,
     int tick,
     ) {
-
   showDialog(
     context: context,
     builder: (_) {
-
-      final screen = MediaQuery.of(context).size;
-
       DynamicChangeEvent? currentEvent;
 
       // Only ever considers a crescendo/diminuendo event at this tick
@@ -35,128 +33,61 @@ void dynamicChangeDialog(
       }
 
       // Pedal marks (pedalDown/pedalUp) share this same enum/event
-      // storage but are set exclusively via the single toggle button
-      // in editMeasureBeatDialog (see
-      // CompositionController.togglePedalAtTick) — they're excluded
-      // here so there's exactly one way to set pedal, with no risk of
-      // this dialog and that toggle disagreeing about the current
-      // state.
+      // storage but are set in their own dialog — excluded here so
+      // there's exactly one way to set the pedal.
       final pickableValues = DynamicChange.values
-          .where((d) =>
-      d != DynamicChange.pedalDown && d != DynamicChange.pedalUp)
+          .where(
+              (d) => d != DynamicChange.pedalDown && d != DynamicChange.pedalUp)
           .toList();
 
-      return AlertDialog(
-
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-
-        title: const Text(
-          "Select Dynamic Change",
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
+      return AppDialog(
+        title: 'Select Dynamic Change',
+        width: 380,
+        content: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            for (final dChange in pickableValues)
+              SizedBox(
+                height: 64,
+                child: AppChoice(
+                  dChange.label,
+                  width: 180,
+                  selected: currentEvent?.dynamic_change == dChange,
+                  onTap: () {
+                    controller.updateDynamicChangeEvent(tick, dChange);
+                    Navigator.pop(context);
+                  },
+                ),
+              ),
+          ],
         ),
-
-        content: SizedBox(
-          width: 320,
-
-          child: GridView.count(
-            crossAxisCount: 2, // number of columns
-            shrinkWrap: true,
-            mainAxisSpacing: 6,
-            crossAxisSpacing: 6,
-            childAspectRatio: 2,
-            children: pickableValues.map(
-                    (dChange) {
-
-                  final selected =
-                      currentEvent?.dynamic_change == dChange;
-
-                  return ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.grey.shade300,
-                      minimumSize: const Size(0, 36),
-                      padding: EdgeInsets.zero,
-                    ),
-                    onPressed: () {
-                      controller.updateDynamicChangeEvent(
-                        tick,
-                        dChange,
-                      );
-                      Navigator.pop(context);
-                    },
-                    child: SizedBox.expand(
-                      child: Center(
-                        child: Text(
-                          dChange.label,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 22,
-                            color: selected
-                                ? Colors.blue
-                                : Colors.black,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }
-            ).toList(),
-          ),
-        ),
-
         actions: [
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-
-              TextButton(
-                onPressed: currentEvent == null
-                    ? null
-                    : () {
-                  controller.deleteDynamicChangeEvent(
-                    tick,
-                    isPedal: false,
-                  );
-                  Navigator.pop(context);
-                },
-                child: const Text(
-                  "Delete",
-                  style: TextStyle(
-                    fontSize: 22,
-                    color: Colors.red,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-
-              // Remove the crescendos / diminuendos from a range of measures (all by
-              // default).
-              cleanMarksButton(
-                context: context,
-                controller: controller,
-                kind: CleanMarks.dynamicChanges,
-              ),
-
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                },
-                child: const Text(
-                  "Close",
-                  style: TextStyle(
-                    fontSize: 22,
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
+          AppButton(
+            'Delete',
+            kind: AppButtonKind.danger,
+            onPressed: currentEvent == null
+                ? null
+                : () {
+              controller.deleteDynamicChangeEvent(
+                tick,
+                isPedal: false,
+              );
+              Navigator.pop(context);
+            },
+          ),
+          // Remove the crescendos / diminuendos from a range of
+          // measures (all by default).
+          cleanMarksButton(
+            context: context,
+            controller: controller,
+            kind: CleanMarks.dynamicChanges,
+          ),
+          AppButton(
+            'Close',
+            kind: AppButtonKind.secondary,
+            onPressed: () => Navigator.pop(context),
           ),
         ],
       );

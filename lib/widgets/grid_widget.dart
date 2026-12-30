@@ -17,18 +17,19 @@ import '../utils/app_colors.dart';
 import '../utils/scale_resolver.dart';
 import 'note_block_widget.dart';
 import 'ink_layer_widget.dart';
+import '../utils/app_style.dart';
 
 /// tempo — blue in light mode, white in dark mode (see
 /// AppColors.gridLabelText) for legibility against the black grid.
 TextStyle _tempoLabelStyle(double fontSize, bool isDarkMode) => TextStyle(
-  color: Colors.blue,
+  color: AppStyle.primary,
   fontSize: fontSize,
   fontWeight: FontWeight.bold,
 );
 
 /// dynamic
 TextStyle _dynamicLabelStyle(double fontSize) => TextStyle(
-  color: Colors.green,
+  color: AppStyle.green,
   fontSize: fontSize,
   fontWeight: FontWeight.bold,
 );
@@ -37,7 +38,7 @@ TextStyle _dynamicLabelStyle(double fontSize) => TextStyle(
 /// from a pedalDown event to its matching pedalUp (see
 /// _drawPedalMarks), in red.
 TextStyle _pedalLabelStyle(double fontSize) => TextStyle(
-  color: Colors.green,
+  color: AppStyle.green,
   fontSize: fontSize,
   fontWeight: FontWeight.bold,
 );
@@ -207,7 +208,7 @@ String _fermataLabelText(dynamic beatDuration, int multiplier) {
 String _measureNumberText(int measureNumber) => '$measureNumber';
 
 /// Color of the reprise signs (𝄆 𝄇, voltas, 𝄋, Coda, Fine, D.S.).
-const Color _repriseColor = Color(0xFF2E7D32); // green
+const Color _repriseColor = AppStyle.green; // dark green
 
 TextPainter _repriseTextPainter(String text, double fontSize,
     {bool italic = false, double scale = 1.0, Color color = _repriseColor}) {
@@ -556,7 +557,7 @@ List<_FermataHit> _computeFermataHits(
           text: TextSpan(
             text: _fermataLabelText(measure.timeSignature.beatDuration, multiplier),
             style: TextStyle(
-              color: Colors.blue,
+              color: AppStyle.primary,
               fontSize: fontSize,
               fontWeight: FontWeight.bold,
             ),
@@ -755,7 +756,7 @@ Widget helpCallout(String text, {double? maxWidth, double fontSize = 22}) {
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
     decoration: BoxDecoration(
-      color: Colors.blue.shade100,
+      color: AppStyle.primarySoft,
       borderRadius: BorderRadius.circular(4),
       border: Border.all(color: Colors.black, width: 1),
     ),
@@ -878,7 +879,7 @@ Widget speechBubble(
   return CustomPaint(
     painter: SpeechBubblePainter(
       pointerSide: pointerSide,
-      color: Colors.blue.shade100,
+      color: AppStyle.primarySoft,
     ),
     child: Padding(
       padding: EdgeInsets.fromLTRB(
@@ -1609,7 +1610,7 @@ class GridPainter extends CustomPainter {
 
   void _drawHairpins(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.green
+      ..color = AppStyle.green
       ..strokeWidth = 2
       ..style = PaintingStyle.stroke;
 
@@ -1697,7 +1698,7 @@ class GridPainter extends CustomPainter {
   /// overlap.
   void _drawPedalMarks(Canvas canvas, Size size) {
     final linePaint = Paint()
-      ..color = Colors.green
+      ..color = AppStyle.green
       ..strokeWidth = 1.5;
 
     final pedalY = _pedalRowY(size);
@@ -1741,7 +1742,7 @@ class GridPainter extends CustomPainter {
   // see that function's doc comment.
   void _drawDynamicChangeLines(Canvas canvas, Size size) {
     final linePaint = Paint()
-      ..color = Colors.green
+      ..color = AppStyle.green
       ..strokeWidth = 2;
 
     for (final event in controller.timeline.dynamicChangeEvents) {
@@ -2009,7 +2010,7 @@ class GridPainter extends CustomPainter {
                 fermataMultiplier,
               ),
               style: TextStyle(
-                color: Colors.blue,
+                color: AppStyle.primary,
                 fontSize: fontSize,
                 fontWeight: FontWeight.bold,
               ),
@@ -2044,7 +2045,7 @@ class GridPainter extends CustomPainter {
     // measure/time-signature label at the bottom of the grid
 
     final tempoLinePaint = Paint()
-      ..color = Colors.blue
+      ..color = AppStyle.primary
       ..strokeWidth = 2;
 
     final measureLabelHeightForTempo = _measureLabelReferenceHeight(fontSize);
@@ -2179,7 +2180,7 @@ class _PenToolbar extends StatelessWidget {
               tool(
                 icon: Icons.cleaning_services,
                 label: 'Eraser',
-                color: Colors.blue,
+                color: AppStyle.primary,
                 green: true,
                 selected: erasing,
                 onTap: hasInk ? () => controller.setInkEraser(true) : null,

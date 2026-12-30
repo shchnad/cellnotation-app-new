@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../enums/hand.dart';
+import 'app_style.dart';
+
 /// Central place for every color that needs to flip between light and
 /// dark mode (see CompositionController.isDarkMode / toggleDarkMode).
 /// Every file that previously hardcoded Colors.white/Colors.black for
@@ -91,32 +94,29 @@ class AppColors {
   static Color gridLabelText(bool isDarkMode) =>
       isDarkMode ? Colors.white : Colors.black;
 
-  /// A right-hand note's fill color (was plain Colors.black).
+  /// Note cell colours. Light mode: dark fills with white text —
+  /// right hand black, left hand the app blue, additional hand green.
+  /// Dark mode: light fills with black text — right hand white, left
+  /// hand light blue, additional hand light green.
   static Color noteHandRight(bool isDarkMode) =>
       isDarkMode ? Colors.white : Colors.black;
 
-  /// A left-hand note's fill color — kept blue in light mode; a
-  /// LIGHT blue in dark mode instead of the same dark blue (unlike
-  /// the earlier design), so its own inner text needs to flip to
-  /// black there too — see [noteText].
   static Color noteHandLeft(bool isDarkMode) =>
-      isDarkMode ? Colors.blue.shade200 : Colors.blue;
+      isDarkMode ? Colors.blue.shade100 : AppStyle.primary;
 
-  /// A third-hand ("additional hand") note's fill color — plain
-  /// Colors.green in light mode; a lighter green in dark mode (per
-  /// request) since the same saturated green reads too dark/muddy
-  /// against a black grid background, the same reasoning behind
-  /// [noteHandLeft]'s own light-blue swap.
   static Color noteHandAdditional(bool isDarkMode) =>
-      isDarkMode ? Colors.green.shade200 : Colors.green;
+      isDarkMode ? Colors.green.shade100 : AppStyle.green;
 
-  /// Text drawn INSIDE a note block (pitch/accidental) — was always
-  /// plain Colors.white, since both fills (black right-hand, blue
-  /// left-hand) were dark in light mode. In dark mode BOTH fills are
-  /// now light (white right-hand, light blue left-hand — see
-  /// [noteHandRight]/[noteHandLeft]), so both hands need black text
-  /// there instead; no longer hand-specific, since dark mode always
-  /// means a light fill and light mode always means a dark one.
+  /// The colour of [hand]'s notes in the current theme — also used for
+  /// the Hand icon (app bar and Hand dialog), so it always matches.
+  static Color noteHand(Hand hand, bool isDarkMode) => switch (hand) {
+    Hand.right => noteHandRight(isDarkMode),
+    Hand.left => noteHandLeft(isDarkMode),
+    Hand.additional => noteHandAdditional(isDarkMode),
+  };
+
+  /// Text drawn INSIDE a note block (pitch/accidental): white on the
+  /// dark fills of light mode, black on the light fills of dark mode.
   static Color noteText(bool isDarkMode) =>
       isDarkMode ? Colors.black : Colors.white;
 
@@ -128,4 +128,40 @@ class AppColors {
   /// background.
   static Color redMark(bool isDarkMode) =>
       isDarkMode ? Colors.yellow : Colors.red;
+}
+
+/// The Hand icon in the colour of [hand]'s notes in the current theme
+/// (app bar and Hand dialog). In dark mode it sits on a small black
+/// circle, like the notes on the dark grid, so the light colours show.
+class HandIcon extends StatelessWidget {
+  final Hand hand;
+  final bool isDarkMode;
+  final double size;
+
+  const HandIcon({
+    super.key,
+    required this.hand,
+    required this.isDarkMode,
+    this.size = 24,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = Icon(
+      Icons.pan_tool,
+      size: isDarkMode ? size * 0.8 : size,
+      color: AppColors.noteHand(hand, isDarkMode),
+    );
+    if (!isDarkMode) return icon;
+    return Container(
+      width: size + 4,
+      height: size + 4,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: Colors.black,
+        shape: BoxShape.circle,
+      ),
+      child: icon,
+    );
+  }
 }

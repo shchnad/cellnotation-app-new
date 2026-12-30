@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../utils/app_style.dart';
 
+/// "Delete Composition?" — in the app's common design (see
+/// app_style.dart): a red warning sign, the question, and Close
+/// (outlined) / Delete (light red) at the bottom.
 void confirmDeleteCompositionDialog(
     BuildContext context, {
       required String title,
@@ -8,51 +12,38 @@ void confirmDeleteCompositionDialog(
     }) {
   showDialog(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      title: const Text(
-        'Delete Composition?',
-        style: TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      content: Text(
-        'This will permanently delete "$title". This cannot be undone.',
-        style: const TextStyle(fontSize: 22),
+    builder: (dialogContext) => AppDialog(
+      title: 'Delete Composition?',
+      width: 380,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.delete_forever_outlined,
+            size: 56,
+            color: AppStyle.danger,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'This will permanently delete "$title". This cannot be undone.',
+            textAlign: TextAlign.center,
+            style: AppStyle.body,
+          ),
+        ],
       ),
       actions: [
-        const Divider(thickness: 1.0),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                'Close',
-                style: TextStyle(
-                  fontSize: 22,
-                  color: Colors.black,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext); // close confirmation only
-                onDelete();
-              },
-              child: const Text(
-                'Delete',
-                style: TextStyle(
-                  fontSize: 22,
-                  color: Colors.red,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
+        AppButton(
+          'Close',
+          kind: AppButtonKind.secondary,
+          onPressed: () => Navigator.pop(dialogContext),
+        ),
+        AppButton(
+          'Delete',
+          kind: AppButtonKind.danger,
+          onPressed: () {
+            Navigator.pop(dialogContext); // close confirmation only
+            onDelete();
+          },
         ),
       ],
     ),

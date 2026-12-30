@@ -11,7 +11,7 @@ import 'dynamic_dialog.dart';
 import 'measure_range_dialog.dart';
 import 'pedal_dialog.dart';
 import 'set_scale_dialog.dart';
-
+import '../utils/app_style.dart';
 
 /// Asks how many ordinary beats long a fermata-stretched beat should
 /// last, then applies it via CompositionController.applyFermataToBeat
@@ -30,124 +30,87 @@ void fermataDialog({
   required int beatIndex,
 }) {
   final customController = TextEditingController();
-  final currentMultiplier =
-  controller.getFermataMultiplier(measureIndex, beatIndex);
+  final currentMultiplier = controller.getFermataMultiplier(
+    measureIndex,
+    beatIndex,
+  );
+
+  void apply(BuildContext dialogContext, int n) {
+    controller.applyFermataToBeat(measureIndex, beatIndex, n);
+    Navigator.pop(dialogContext);
+  }
 
   showDialog(
     context: context,
     builder: (dialogContext) {
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text(
-          'Set Fermata',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-        ),
-        content: SizedBox(
-          width: 300,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'How many beats long should this beat be held?',
-                style: TextStyle(fontSize: 20),
-              ),
-              const SizedBox(height: 8),
-              for (final n in [2, 3, 5, 10])
-                ListTile(
-                  title: Text(
+      return AppDialog(
+        title: 'Set Fermata',
+        width: 340,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'How many beats long should this beat be held?',
+              textAlign: TextAlign.center,
+              style: AppStyle.body,
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final n in [2, 3, 5, 10])
+                  AppChoice(
                     '$n beats',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    width: 150,
+                    selected: n == currentMultiplier,
+                    onTap: () => apply(dialogContext, n),
                   ),
-                  onTap: () {
-                    controller.applyFermataToBeat(
-                      measureIndex,
-                      beatIndex,
-                      n,
-                    );
-                    Navigator.pop(dialogContext);
+              ],
+            ),
+            const Divider(height: 28),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: AppField(
+                    label: 'Other number of beats',
+                    controller: customController,
+                    keyboardType: TextInputType.number,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                AppButton(
+                  'Set',
+                  kind: AppButtonKind.primary,
+                  onPressed: () {
+                    final n = int.tryParse(customController.text.trim());
+                    if (n == null || n <= 1) return;
+                    apply(dialogContext, n);
                   },
                 ),
-              const Divider(),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: customController,
-                      keyboardType: TextInputType.number,
-                      style: const TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Custom',
-                        labelStyle: TextStyle(fontSize: 18),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: () {
-                      final n = int.tryParse(customController.text.trim());
-                      if (n == null || n <= 1) return;
-                      controller.applyFermataToBeat(
-                        measureIndex,
-                        beatIndex,
-                        n,
-                      );
-                      Navigator.pop(dialogContext);
-                    },
-                    child: const Text(
-                      'Set',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ),
         actions: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Greyed out when this beat has no fermata.
-              TextButton(
-                onPressed: currentMultiplier == null
-                    ? null
-                    : () {
-                  controller.deleteFermata(measureIndex, beatIndex);
-                  Navigator.pop(dialogContext);
-                },
-                child: const Text(
-                  'Delete',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.red,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text(
-                  'Close',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
-                  ),
-                ),
-              ),
-            ],
+          // Greyed out when this beat has no fermata.
+          AppButton(
+            'Delete',
+            kind: AppButtonKind.danger,
+            onPressed: currentMultiplier == null
+                ? null
+                : () {
+              controller.deleteFermata(measureIndex, beatIndex);
+              Navigator.pop(dialogContext);
+            },
+          ),
+          AppButton(
+            'Close',
+            kind: AppButtonKind.secondary,
+            onPressed: () => Navigator.pop(dialogContext),
           ),
         ],
       );
@@ -155,18 +118,80 @@ void fermataDialog({
   );
 }
 
-
 /// Duplicating works in edit mode only (in playback mode the repeats
 /// are played out with extra measures).
 void _editModeFirst(BuildContext context) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(
-      duration: Duration(seconds: 2),
-      content: Text('Go back to edit mode first (pen icon).',
-          style: TextStyle(fontSize: 22)),
+  showAppMessage(context, 'Go back to edit mode first (pen icon).');
+}
+
+/// How an entry of the beat-and-measure dialog looks.
+enum _Kind {
+  /// An ordinary action — grey pill, dark text.
+  plain,
+
+  /// Delete — light red pill, red text.
+  danger,
+
+  /// Tempo, fermata, arpeggio — grey pill, the app blue.
+  accent,
+
+  /// Dynamics and pedal — grey pill, green (like their marks on the grid).
+  green,
+}
+
+/// One entry of the beat-and-measure dialog: a compact rounded pill
+/// with an icon, in the app's common design (see app_style.dart).
+Widget _item({
+  required IconData icon,
+  required String label,
+  required _Kind kind,
+  required VoidCallback onTap,
+}) {
+  final (Color bg, Color fg) = switch (kind) {
+    _Kind.plain => (AppStyle.pill, AppStyle.text),
+    _Kind.danger => (AppStyle.dangerSoft, AppStyle.danger),
+    _Kind.accent => (AppStyle.pill, AppStyle.primary),
+    _Kind.green => (AppStyle.pill, AppStyle.green),
+  };
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Material(
+      color: bg,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          height: 42,
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              Icon(icon, size: 24, color: fg),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppStyle.bodyBold.copyWith(color: fg, fontSize: 20),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }
+
+/// A column heading ("Measure 3", "Beat 2").
+Widget _heading(String text) => Padding(
+  padding: const EdgeInsets.only(bottom: 6),
+  child: Text(
+    text,
+    textAlign: TextAlign.center,
+    style: AppStyle.title.copyWith(fontSize: 22),
+  ),
+);
 
 void editMeasureBeatDialog({
   required BuildContext context,
@@ -182,24 +207,26 @@ void editMeasureBeatDialog({
       // "Delete Fermata" option below only needs to be correct at
       // open time (the dialog closes after any action anyway, same
       // as every other ListTile here).
-      final currentFermataMultiplier =
-      controller.getFermataMultiplier(measureIndex, beatIndex);
+      final currentFermataMultiplier = controller.getFermataMultiplier(
+        measureIndex,
+        beatIndex,
+      );
 
       return AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: AppStyle.background,
+        surfaceTintColor: AppStyle.background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppStyle.dialogRadius),
+        ),
 
         // Tight explicit padding on every side — AlertDialog's own
         // DEFAULT padding (contentPadding/actionsPadding/insetPadding)
         // is fairly generous and was never overridden here before,
         // adding real height on top of the content itself even with
         // every ListTile already as compact as possible.
-        insetPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 16,
-        ),
-        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
 
         // FIXED size, rather than computing an exact width from the
         // longest label — that approach kept causing edge cases
@@ -212,7 +239,7 @@ void editMeasureBeatDialog({
         // this never engages and nothing looks scrollable at all.
         content: SizedBox(
           width: 560,
-          height: 560,
+          height: 590,
           child: Theme(
             data: Theme.of(context).copyWith(
               listTileTheme: const ListTileThemeData(
@@ -226,7 +253,6 @@ void editMeasureBeatDialog({
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-
                 // LEFT COLUMN
                 Expanded(
                   child: SingleChildScrollView(
@@ -234,26 +260,12 @@ void editMeasureBeatDialog({
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        _heading("Measure ${measureIndex + 1}"),
 
-                        Text(
-                          "Measure ${measureIndex + 1}",
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-
-                        ListTile(
-                          leading: const Icon(Icons.playlist_add),
-                          title: const Text(
-                            "Insert Measure",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.playlist_add,
+                          label: 'Insert Measure',
+                          kind: _Kind.plain,
                           onTap: () {
                             final measure = controller.measures[measureIndex];
                             controller.insertMeasureAt(
@@ -265,16 +277,10 @@ void editMeasureBeatDialog({
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.copy),
-                          title: const Text(
-                            "Duplicate Measure",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.copy,
+                          label: 'Duplicate Measure',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             if (controller.playbackExpanded) {
@@ -286,16 +292,10 @@ void editMeasureBeatDialog({
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.library_books_outlined),
-                          title: const Text(
-                            "Duplicate Range",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.library_books_outlined,
+                          label: 'Duplicate Range',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             measureRangeDialog(
@@ -303,7 +303,7 @@ void editMeasureBeatDialog({
                               controller: controller,
                               title: 'Duplicate Measures',
                               actionLabel: 'Duplicate',
-                              actionColor: Colors.blue,
+                              actionColor: AppStyle.primary,
                               onConfirm: (from, to) {
                                 if (controller.playbackExpanded) {
                                   _editModeFirst(context);
@@ -316,39 +316,28 @@ void editMeasureBeatDialog({
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.cleaning_services_outlined),
-                          title: const Text(
-                            "Clean Measure",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.cleaning_services_outlined,
+                          label: 'Clean Measure',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             // First: which hand to clean.
                             cleanHandsDialog(
                               context: context,
                               title: 'Clean Measure',
-                              onChosen: (hands) => controller
-                                  .clearMeasureNotes(measureIndex,
-                                  hands: hands),
+                              onChosen: (hands) => controller.clearMeasureNotes(
+                                measureIndex,
+                                hands: hands,
+                              ),
                             );
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.cleaning_services),
-                          title: const Text(
-                            "Clean Range",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.cleaning_services,
+                          label: 'Clean Range',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             measureRangeDialog(
@@ -365,10 +354,14 @@ void editMeasureBeatDialog({
                                   if (!context.mounted) return;
                                   cleanHandsDialog(
                                     context: context,
-                                    title: 'Clean Measures ${from + 1}–${to + 1}',
-                                    onChosen: (hands) => controller
-                                        .clearMeasureRangeNotes(from, to,
-                                        hands: hands),
+                                    title:
+                                    'Clean Measures ${from + 1}–${to + 1}',
+                                    onChosen: (hands) =>
+                                        controller.clearMeasureRangeNotes(
+                                          from,
+                                          to,
+                                          hands: hands,
+                                        ),
                                   );
                                 });
                               },
@@ -379,16 +372,10 @@ void editMeasureBeatDialog({
                         // Finger numbers only (the notes stay), in a
                         // range of measures — all measures by default —
                         // then for which hand(s).
-                        ListTile(
-                          leading: const Icon(Icons.back_hand_outlined),
-                          title: const Text(
-                            "Clean Fingers",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.back_hand_outlined,
+                          label: 'Clean Fingers',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             if (controller.playbackExpanded) {
@@ -410,9 +397,12 @@ void editMeasureBeatDialog({
                                     context: context,
                                     title:
                                     'Clean Fingers ${from + 1}–${to + 1}',
-                                    onChosen: (hands) => controller
-                                        .cleanFingersInMeasureRange(from, to,
-                                        hands: hands),
+                                    onChosen: (hands) =>
+                                        controller.cleanFingersInMeasureRange(
+                                          from,
+                                          to,
+                                          hands: hands,
+                                        ),
                                   );
                                 });
                               },
@@ -420,34 +410,20 @@ void editMeasureBeatDialog({
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.delete_outline),
-                          iconColor: Colors.red,
-                          title: const Text(
-                            "Delete Measure",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.red,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.delete_outline,
+                          label: 'Delete Measure',
+                          kind: _Kind.danger,
                           onTap: () {
                             controller.deleteMeasure(measureIndex);
                             Navigator.pop(context);
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.delete_sweep_outlined),
-                          iconColor: Colors.red,
-                          title: const Text(
-                            "Delete Range",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.red,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.delete_sweep_outlined,
+                          label: 'Delete Range',
+                          kind: _Kind.danger,
                           onTap: () {
                             Navigator.pop(context);
                             measureRangeDialog(
@@ -463,45 +439,28 @@ void editMeasureBeatDialog({
                           },
                         ),
 
-                        const Divider(height: 8),
+                        const Divider(height: 14),
 
-                        ListTile(
-                          leading: const Icon(Icons.lock_clock),
-                          iconColor: Colors.blue,
-                          title: const Text(
-                            "Set Tempo",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.blue,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.lock_clock,
+                          label: 'Set Tempo',
+                          kind: _Kind.accent,
                           onTap: () {
                             Navigator.pop(context);
                             tempoDialog(
                               context,
                               controller,
-                              controller.getBeatTick(
-                                measureIndex,
-                                beatIndex,
-                              ),
+                              controller.getBeatTick(measureIndex, beatIndex),
                             );
                           },
                         ),
 
-                        const Divider(),
+                        const Divider(height: 14),
 
-                        ListTile(
-                          leading: const Icon(Icons.music_note),
-                          iconColor: Colors.black,
-                          title: const Text(
-                            "Set Scale",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.music_note,
+                          label: 'Set Scale',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             // This measure or a range of measures.
@@ -513,7 +472,7 @@ void editMeasureBeatDialog({
                           },
                         ),
 
-                        const Divider(),
+                        const Divider(height: 14),
 
                         // CHANGE SUBDIVISION — doubles the beat
                         // count and halves each beat's own duration
@@ -521,17 +480,10 @@ void editMeasureBeatDialog({
                         // per request. Offers "this measure" or a
                         // measure-range picker (see
                         // beatSubdivisionDialog).
-                        ListTile(
-                          leading: const Icon(Icons.call_split),
-                          iconColor: Colors.black,
-                          title: const Text(
-                            "Edit Time Signature",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.call_split,
+                          label: 'Edit Time Signature',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             beatSubdivisionDialog(
@@ -541,7 +493,6 @@ void editMeasureBeatDialog({
                             );
                           },
                         ),
-
                       ],
                     ),
                   ),
@@ -556,58 +507,32 @@ void editMeasureBeatDialog({
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        _heading("Beat ${beatIndex + 1}"),
 
-                        Text(
-                          "Beat ${beatIndex + 1}",
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-
-                        ListTile(
-                          leading: const Icon(Icons.playlist_add),
-                          title: const Text(
-                            "Insert Beat",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.playlist_add,
+                          label: 'Insert Beat',
+                          kind: _Kind.plain,
                           onTap: () {
                             controller.addBeatToMeasure(measureIndex);
                             Navigator.pop(context);
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.copy),
-                          title: const Text(
-                            "Duplicate Beat",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.copy,
+                          label: 'Duplicate Beat',
+                          kind: _Kind.plain,
                           onTap: () {
                             controller.copyBeat(measureIndex, beatIndex);
                             Navigator.pop(context);
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.cleaning_services_outlined),
-                          title: const Text(
-                            "Clean Beat",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.cleaning_services_outlined,
+                          label: 'Clean Beat',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             // First: which hand to clean.
@@ -615,23 +540,18 @@ void editMeasureBeatDialog({
                               context: context,
                               title: 'Clean Beat',
                               onChosen: (hands) => controller.clearBeatNotes(
-                                  measureIndex, beatIndex,
-                                  hands: hands),
+                                measureIndex,
+                                beatIndex,
+                                hands: hands,
+                              ),
                             );
                           },
                         ),
 
-                        ListTile(
-                          leading: const Icon(Icons.delete_outline),
-                          iconColor: Colors.red,
-                          title: const Text(
-                            "Delete Beat",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.red,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.delete_outline,
+                          label: 'Delete Beat',
+                          kind: _Kind.danger,
                           onTap: () {
                             controller.removeBeatFromMeasure(
                               measureIndex,
@@ -640,24 +560,17 @@ void editMeasureBeatDialog({
                             Navigator.pop(context);
                           },
                         ),
-                        const Divider(),
+                        const Divider(height: 14),
                         // FERMATA — moved into the beat column, per
                         // request (previously in the measure column
                         // under Set Tempo). Opens a small picker
                         // asking how many beats long to stretch this
                         // beat, then applies it via
                         // CompositionController.applyFermataToBeat.
-                        ListTile(
-                          leading: const Icon(Icons.pause_circle_outline),
-                          iconColor: Colors.blue,
-                          title: const Text(
-                            "Set Fermata",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.blue,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.pause_circle_outline,
+                          label: 'Set Fermata',
+                          kind: _Kind.accent,
                           onTap: () {
                             Navigator.pop(context);
                             fermataDialog(
@@ -671,17 +584,10 @@ void editMeasureBeatDialog({
 
                         // ARPEGGIO — wavy line before the chord on this
                         // beat; played spread out in playback mode.
-                        ListTile(
-                          leading: const Icon(Icons.waves),
-                          iconColor: Colors.blue,
-                          title: const Text(
-                            "Set Arpeggio",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.blue,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.waves,
+                          label: 'Set Arpeggio',
+                          kind: _Kind.accent,
                           onTap: () {
                             Navigator.pop(context);
                             arpeggioDialog(
@@ -695,54 +601,32 @@ void editMeasureBeatDialog({
                           },
                         ),
 
+                        const Divider(height: 14),
 
-                        const Divider(height: 8),
-
-                        ListTile(
-                          leading: const Icon(Icons.campaign_outlined),
-                          iconColor: Colors.green,
-                          title: const Text(
-                            "Set Dynamic",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.green,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.campaign_outlined,
+                          label: 'Set Dynamic',
+                          kind: _Kind.green,
                           onTap: () {
                             Navigator.pop(context);
                             dynamicDialog(
                               context,
                               controller,
-                              controller.getBeatTick(
-                                measureIndex,
-                                beatIndex,
-                              ),
+                              controller.getBeatTick(measureIndex, beatIndex),
                             );
                           },
                         ),
 
-
-                        ListTile(
-                          leading: const Icon(Icons.bar_chart_outlined),
-                          iconColor: Colors.green,
-                          title: const Text(
-                            "Set Dynamic Change",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.green,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.bar_chart_outlined,
+                          label: 'Set Dynamic Change',
+                          kind: _Kind.green,
                           onTap: () {
                             Navigator.pop(context);
                             dynamicChangeDialog(
                               context,
                               controller,
-                              controller.getBeatTick(
-                                measureIndex,
-                                beatIndex,
-                              ),
+                              controller.getBeatTick(measureIndex, beatIndex),
                             );
                           },
                         ),
@@ -751,45 +635,28 @@ void editMeasureBeatDialog({
                         // above: opens a dedicated grid-of-options
                         // dialog (pedalDialog) with Delete/Close
                         // actions, rather than toggling in place.
-                        ListTile(
-                          leading: const Icon(Icons.arrow_circle_down),
-                          iconColor: Colors.green,
-                          title: const Text(
-                            "Set Pedal",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.green,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.arrow_circle_down,
+                          label: 'Set Pedal',
+                          kind: _Kind.green,
                           onTap: () {
                             Navigator.pop(context);
                             pedalDialog(
                               context,
                               controller,
-                              controller.getBeatTick(
-                                measureIndex,
-                                beatIndex,
-                              ),
+                              controller.getBeatTick(measureIndex, beatIndex),
                             );
                           },
                         ),
 
-                        const Divider(),
+                        const Divider(height: 14),
 
                         // SPLIT BEAT — triplet, quintuplet… (2–13
                         // equal columns), see beatSplitDialog.
-                        ListTile(
-                          leading: const Icon(Icons.view_week_outlined),
-                          iconColor: Colors.black,
-                          title: const Text(
-                            "Split beat",
-                            style: TextStyle(
-                              fontSize: 22,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
+                        _item(
+                          icon: Icons.view_week_outlined,
+                          label: 'Split beat',
+                          kind: _Kind.plain,
                           onTap: () {
                             Navigator.pop(context);
                             beatSplitDialog(
@@ -800,8 +667,6 @@ void editMeasureBeatDialog({
                             );
                           },
                         ),
-
-
                       ],
                     ),
                   ),
@@ -812,26 +677,16 @@ void editMeasureBeatDialog({
         ),
 
         actions: [
-          const Divider(thickness: 1.0, height: 8),
           Center(
-            child: TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: const Text(
-                'Close',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
-              ),
+            child: AppButton(
+              'Close',
+              width: 220,
+              kind: AppButtonKind.secondary,
+              onPressed: () => Navigator.pop(context),
             ),
           ),
         ],
       );
-
     },
   );
-
 }

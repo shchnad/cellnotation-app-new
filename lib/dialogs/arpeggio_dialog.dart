@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/composition_controller.dart';
 import '../enums/hand.dart';
+import '../utils/app_style.dart';
 
 /// The choices of the "Set Arpeggio" dialog.
 enum ArpeggioChoice {
@@ -14,12 +15,12 @@ enum ArpeggioChoice {
   const ArpeggioChoice(this.label, this.hands);
 }
 
-/// "Set Arpeggio" for the chord at [tick]: grey buttons (left hand,
-/// right hand, both hands; the current one in blue text), with Delete
-/// and Close in the bottom row — the same look as the pedal dialog. In edit mode a wavy line
-/// is drawn at the start of the beat; in playback mode the chord's
-/// notes are played one after another (lowest first) with equal
-/// durations.
+/// "Set Arpeggio" for the chord at [tick], in the app's common design
+/// (see app_style.dart): three choice pills (left hand, right hand,
+/// both hands — the current one blue), with Delete (light red) and
+/// Close at the bottom. In edit mode a wavy line is drawn at the start
+/// of the beat; in playback mode the chord's notes are played one
+/// after another (lowest first) with equal durations.
 void arpeggioDialog({
   required BuildContext context,
   required CompositionController controller,
@@ -39,90 +40,61 @@ void arpeggioDialog({
     final error = controller.setArpeggio(tick, newHands);
     Navigator.pop(dialogContext);
     if (error != null && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error, style: const TextStyle(fontSize: 22))),
-      );
+      showAppMessage(context, error);
     }
   }
 
-  // One grey choice button (the current choice in blue text), the same
-  // look as the pedal dialog's buttons.
-  Widget button(BuildContext dialogContext, ArpeggioChoice choice) {
+  // One choice pill (the current choice blue).
+  Widget choiceButton(BuildContext dialogContext, ArpeggioChoice choice) {
     return SizedBox(
       width: double.infinity,
-      height: 76,
-      child: ElevatedButton(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.grey.shade300,
-          minimumSize: const Size(0, 36),
-          padding: EdgeInsets.zero,
-        ),
-        onPressed: () => apply(dialogContext, choice.hands),
-        child: Center(
-          child: Text(
-            choice.label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 22,
-              color: choice == current ? Colors.blue : Colors.black,
-            ),
-          ),
-        ),
+      height: 64,
+      child: AppChoice(
+        choice.label,
+        selected: choice == current,
+        onTap: () => apply(dialogContext, choice.hands),
       ),
     );
   }
 
   showDialog(
     context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: Colors.white,
-      surfaceTintColor: Colors.white,
-      title: const Text(
-        'Set Arpeggio',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
-      ),
-      content: SizedBox(
-        width: 320,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Left hand and right hand side by side…
-            Row(
-              children: [
-                Expanded(child: button(dialogContext, ArpeggioChoice.left)),
-                const SizedBox(width: 6),
-                Expanded(child: button(dialogContext, ArpeggioChoice.right)),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // …and both hands on its own row underneath.
-            button(dialogContext, ArpeggioChoice.both),
-          ],
-        ),
+    builder: (dialogContext) => AppDialog(
+      title: 'Set Arpeggio',
+      width: 340,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Left hand and right hand side by side…
+          Row(
+            children: [
+              Expanded(
+                child: choiceButton(dialogContext, ArpeggioChoice.left),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: choiceButton(dialogContext, ArpeggioChoice.right),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          // …and both hands on its own row underneath.
+          choiceButton(dialogContext, ArpeggioChoice.both),
+        ],
       ),
       actions: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Greyed out when this chord has no arpeggio.
-            TextButton(
-              onPressed: current == null
-                  ? null
-                  : () => apply(dialogContext, const <Hand>{}),
-              child: const Text(
-                'Delete',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.red),
-              ),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                'Close',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.black),
-              ),
-            ),
-          ],
+        // Greyed out when this chord has no arpeggio.
+        AppButton(
+          'Delete',
+          kind: AppButtonKind.danger,
+          onPressed: current == null
+              ? null
+              : () => apply(dialogContext, const <Hand>{}),
+        ),
+        AppButton(
+          'Close',
+          kind: AppButtonKind.secondary,
+          onPressed: () => Navigator.pop(dialogContext),
         ),
       ],
     ),

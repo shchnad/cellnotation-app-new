@@ -1,20 +1,21 @@
 enum MusicStyle {
   any('any'),
-  blues('blues'),
   barocco('barocco'),
+  blues('blues'),
   classical('classical'),
   country('country'),
   disco('disco'),
   folk('folk'),
-  kids('kids'),
   gregorian('gregorian'),
   hiphop('hip-hop'),
   jazz('jazz'),
+  kids('kids'),
   latino('latino'),
   metal('metal'),
   pop('pop'),
   reggae('raggae'),
   rock('rock'),
+  soundtrack('soundtrack'),
   techno('techno');
 
   final String label;

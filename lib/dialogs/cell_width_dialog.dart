@@ -1,144 +1,76 @@
 import 'package:flutter/material.dart';
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 
-
+/// Set Cell Width — in the app's common design (see app_style.dart):
+/// the width in big blue numbers between a round "−" and "+" button,
+/// then Min, Reset and Set at the bottom. Every tap changes the grid at
+/// once; Set closes the dialog.
 void cellWidthDialog(
     BuildContext context,
     CompositionController controller,
-    ){
+    ) {
+  // A big round blue button with an icon (− or +).
+  Widget roundButton(IconData icon, VoidCallback onPressed) => SizedBox(
+    width: 72,
+    height: 72,
+    child: ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppStyle.primary,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        shape: const CircleBorder(),
+        padding: EdgeInsets.zero,
+      ),
+      onPressed: onPressed,
+      child: Icon(icon, size: 40),
+    ),
+  );
 
   showDialog(
     context: context,
     builder: (_) {
-
       return AnimatedBuilder(
         animation: controller,
         builder: (context, _) {
-
-          return AlertDialog(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.white,
-
-            title: Center(
-              child: const Text(
-                "Set Cell Width",
-                style: TextStyle(
-                  color: Colors.black,
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-
-            content: Column(
+          return AppDialog(
+            title: 'Set Cell Width',
+            content: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-
-                Text(
-                  "${controller.pixelsPerTick.toStringAsFixed(0)} px",
-                  style: const TextStyle(
-                    fontSize: 22,
-                    color: Colors.blue,
-                    fontWeight: FontWeight.bold,
+                roundButton(Icons.remove, () => controller.changeCellWidth(-2)),
+                SizedBox(
+                  width: 150,
+                  child: Text(
+                    '${controller.pixelsPerTick.toStringAsFixed(0)} px',
+                    textAlign: TextAlign.center,
+                    style: AppStyle.title.copyWith(
+                      color: AppStyle.primary,
+                      fontSize: 34,
+                    ),
                   ),
                 ),
-
-                const SizedBox(height: 20),
-
-                Row(
-                  mainAxisAlignment:
-                  MainAxisAlignment.center,
-                  children: [
-
-                    IconButton(
-                      icon: const Icon(
-                        Icons.remove,
-                        color: Colors.blue,
-                        size: 35,
-                      ),
-                      onPressed: (){
-                        controller.changeCellWidth(-2);
-                      },
-                    ),
-
-                    const SizedBox(width: 30),
-
-                    IconButton(
-                      icon: const Icon(
-                        Icons.add,
-                        color: Colors.blue,
-                        size: 35,
-                      ),
-                      onPressed: (){
-                        controller.changeCellWidth(2);
-                      },
-                    ),
-
-                  ],
-                ),
-
+                roundButton(Icons.add, () => controller.changeCellWidth(2)),
               ],
             ),
-
             actions: [
-              const Divider(thickness: 1.0),
-
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: (){
-                      controller.setMinimumCellWidth();
-                    },
-                    child: const Text(
-                      "Min",
-                      style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-
-                  TextButton(
-                    onPressed: (){
-                      controller.resetCellWidth();
-                    },
-                    child: const Text(
-                      "Reset",
-                      style: TextStyle(
-                        color: Colors.green,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-
-
-                  TextButton(
-                    onPressed: (){
-                      Navigator.pop(context);
-                    },
-                    child: const Text(
-                      "Set",
-                      style: TextStyle(
-                        color: Colors.blue,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
+              AppButton(
+                'Min',
+                onPressed: controller.setMinimumCellWidth,
               ),
-
-
+              AppButton(
+                'Reset',
+                onPressed: controller.resetCellWidth,
+              ),
+              AppButton(
+                'Set',
+                kind: AppButtonKind.primary,
+                onPressed: () => Navigator.pop(context),
+              ),
             ],
-
           );
-
         },
       );
-
     },
   );
-
 }

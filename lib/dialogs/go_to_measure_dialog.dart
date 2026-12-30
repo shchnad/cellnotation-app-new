@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 
 /// A single "go to measure" number picker — used by the toolbar's
 /// "Go to Measure" button (right under Scroll to Start) to let the
@@ -13,10 +14,10 @@ import '../controllers/composition_controller.dart';
 /// CompositionController.measureNumbers): in playback mode the
 /// temporary reprise copies show the numbers of the measures they copy.
 /// When that number occurs more than once (1st time, 2nd time…),
-/// buttons let the person pick which time through to go to.
-/// Styled to match measure_range_dialog.dart's own look (same plain
-/// Text label above a bare TextField, rather than a Material
-/// labelText — see that file's own doc for why).
+/// choice pills let the person pick which time through to go to.
+///
+/// In the app's common design (see app_style.dart): a rounded number
+/// field, Cancel (outlined) and Go (blue).
 void goToMeasureDialog({
   required BuildContext context,
   required CompositionController controller,
@@ -50,137 +51,77 @@ void goToMeasureDialog({
         builder: (context, setState) {
           final found = occurrences(int.tryParse(measureController.text));
           if (timeThrough >= found.length) timeThrough = 0;
-          return AlertDialog(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.white,
 
-            title: const Text(
-              'Go to Measure',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
+          void go() {
+            if (found.isEmpty) {
+              showAppMessage(
+                dialogContext,
+                'Enter a measure number between 1 and $highest',
+              );
+              return;
+            }
+            // The caller works in 0-based grid positions, same
+            // convention as measureRangeDialog.
+            onConfirm(found[timeThrough]);
+            Navigator.pop(dialogContext);
+          }
 
-            // A narrow dialog: the text wraps instead of stretching it
-            // across the screen.
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    hasRepeats
-                        ? 'Measures are numbered 1–$highest '
-                        '($totalMeasures with the repeats played out — '
-                        'the repeated ones have red numbers).'
-                        : 'Composition has in total $totalMeasures '
-                        'measure${totalMeasures == 1 ? '' : 's'}.',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      color: Colors.black,
-                    ),
+          // A narrow dialog: the text wraps instead of stretching it
+          // across the screen.
+          return AppDialog(
+            title: 'Go to Measure',
+            width: 380,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  hasRepeats
+                      ? 'Measures are numbered 1–$highest '
+                      '($totalMeasures with the repeats played out — '
+                      'the repeated ones have green numbers).'
+                      : 'Composition has in total $totalMeasures '
+                      'measure${totalMeasures == 1 ? '' : 's'}.',
+                  textAlign: TextAlign.center,
+                  style: AppStyle.small,
+                ),
+                const SizedBox(height: 16),
+                AppField(
+                  label: 'Measure Number',
+                  controller: measureController,
+                  keyboardType: TextInputType.number,
+                  autofocus: true,
+                  onChanged: (_) => setState(() => timeThrough = 0),
+                ),
+                // The number is played more than once: which time?
+                if (found.length > 1) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      for (int k = 0; k < found.length; k++)
+                        AppChoice(
+                          '${ordinal(k)} time',
+                          selected: k == timeThrough,
+                          onTap: () => setState(() => timeThrough = k),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Measure Number',
-                    style: TextStyle(
-                      fontSize: 22,
-                      color: Colors.black,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  TextField(
-                    controller: measureController,
-                    keyboardType: TextInputType.number,
-                    autofocus: true,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      color: Colors.blue,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (_) => setState(() => timeThrough = 0),
-                  ),
-                  // The number is played more than once: which time?
-                  if (found.length > 1) ...[
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        for (int k = 0; k < found.length; k++)
-                          ChoiceChip(
-                            label: Text(
-                              '${ordinal(k)} time',
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: k == timeThrough ? Colors.white : Colors.black,
-                              ),
-                            ),
-                            selected: k == timeThrough,
-                            selectedColor: Colors.blue,
-                            backgroundColor: Colors.white,
-                            showCheckmark: false,
-                            onSelected: (_) => setState(() => timeThrough = k),
-                          ),
-                      ],
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-
             actions: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      if (found.isEmpty) {
-                        ScaffoldMessenger.of(dialogContext).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Enter a measure number between 1 and $highest',
-                              style: const TextStyle(fontSize: 22),
-                            ),
-                          ),
-                        );
-                        return;
-                      }
-                      // The caller works in 0-based grid positions, same
-                      // convention as measureRangeDialog.
-                      onConfirm(found[timeThrough]);
-                      Navigator.pop(dialogContext);
-                    },
-                    child: const Text(
-                      'Go',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
-                      ),
-                    ),
-                  ),
-                ],
+              AppButton(
+                'Cancel',
+                kind: AppButtonKind.secondary,
+                onPressed: () => Navigator.pop(dialogContext),
+              ),
+              AppButton(
+                'Go',
+                kind: AppButtonKind.primary,
+                onPressed: go,
               ),
             ],
           );

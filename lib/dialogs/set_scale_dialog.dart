@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../controllers/composition_controller.dart';
+import '../utils/app_style.dart';
 import '../utils/scale_resolver.dart';
 import 'measure_range_dialog.dart';
 import 'scale_dialog.dart';
 
 /// "Set Scale": for this measure, or for a range of measures (From/To,
 /// then the scale) — like "Change Subdivision".
+///
+/// In the app's common design (see app_style.dart): two big pill
+/// buttons with icons, Close (outlined) at the bottom.
 void setScaleDialog({
   required BuildContext context,
   required CompositionController controller,
@@ -24,79 +28,55 @@ void setScaleDialog({
     );
   }
 
-  const blue = TextStyle(
-    fontSize: 22,
-    fontWeight: FontWeight.bold,
-    color: Colors.blue,
-  );
-
   showDialog(
     context: context,
     builder: (dialogContext) {
-      return AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: const Text(
-          'Set Scale',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
-          ),
-        ),
-        content: SizedBox(
-          width: 320,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.looks_one_outlined),
-                title: const Text('This measure', style: blue),
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                  chooseScale(measureIndex, measureIndex);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.view_column_outlined),
-                title: const Text('Measure range', style: blue),
-                onTap: () {
-                  Navigator.pop(dialogContext);
-                  measureRangeDialog(
-                    context: context,
-                    controller: controller,
-                    title: 'Set Scale',
-                    actionLabel: 'Next',
-                    actionColor: Colors.blue,
-                    // The range picker closes itself right AFTER this
-                    // call — so the scale list opens once it has
-                    // closed (otherwise it would be closed with it).
-                    onConfirm: (from, to) => Future.delayed(
-                      Duration.zero,
-                          () {
-                        if (context.mounted) chooseScale(from, to);
-                      },
-                    ),
-                  );
-                },
-              ),
-              const Divider(),
-            ],
-          ),
+      return AppDialog(
+        title: 'Set Scale',
+        width: 340,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppButton(
+              'This measure',
+              icon: Icons.looks_one_outlined,
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                chooseScale(measureIndex, measureIndex);
+              },
+            ),
+            const SizedBox(height: 10),
+            AppButton(
+              'Measure range',
+              icon: Icons.view_column_outlined,
+              onPressed: () {
+                Navigator.pop(dialogContext);
+                measureRangeDialog(
+                  context: context,
+                  controller: controller,
+                  title: 'Set Scale',
+                  actionLabel: 'Next',
+                  actionColor: AppStyle.primary,
+                  // The range picker closes itself right AFTER this
+                  // call — so the scale list opens once it has closed
+                  // (otherwise it would be closed with it).
+                  onConfirm: (from, to) => Future.delayed(
+                    Duration.zero,
+                        () {
+                      if (context.mounted) chooseScale(from, to);
+                    },
+                  ),
+                );
+              },
+            ),
+          ],
         ),
         actions: [
-          TextButton(
+          AppButton(
+            'Close',
+            kind: AppButtonKind.secondary,
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
-              'Close',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
           ),
         ],
       );

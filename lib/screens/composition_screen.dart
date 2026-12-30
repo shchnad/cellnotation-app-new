@@ -16,6 +16,7 @@ import '../models/measure.dart';
 import '../dialogs/measure_range_dialog.dart';
 import '../dialogs/go_to_measure_dialog.dart';
 import '../dialogs/scale_map_dialog.dart';
+import '../dialogs/composition_maps_dialog.dart';
 import '../dialogs/cell_width_dialog.dart';
 import '../dialogs/scroll_speed_dialog.dart';
 import '../dialogs/audio_hands_dialog.dart';
@@ -39,6 +40,8 @@ import '../widgets/grid_widget.dart';
 import '../widgets/letter_name_column_widget.dart';
 import '../widgets/pitch_column_widget.dart';
 import '../widgets/transcription_column_widget.dart';
+import '../utils/app_colors.dart';
+import '../utils/app_style.dart';
 
 
 class CompositionScreen extends StatefulWidget {
@@ -616,6 +619,24 @@ class _CompositionScreenState extends State<CompositionScreen>
     if (mounted) setState(() {});
   }
 
+  /// The measure (0-based) at the playing line in playback mode, or at
+  /// the left edge of the grid in edit mode — "the measure on screen"
+  /// for the maps (see composition_maps_dialog.dart).
+  int get _measureIndexOnScreen {
+    if (controller.measures.isEmpty ||
+        !_gridHorizontalController.hasClients ||
+        controller.pixelsPerTick <= 0) {
+      return controller.selectedMeasureIndex;
+    }
+    var tick = (_gridHorizontalController.offset - _effectiveLeadingPadding) /
+        controller.pixelsPerTick;
+    if (controller.inputLocked) tick += _lineOffsetTicks;
+    if (tick < 0) return 0;
+    return controller
+        .measureIndexAtTick(tick.floor())
+        .clamp(0, controller.measures.length - 1);
+  }
+
   /// Scrolls the grid to the start of [measureIndex] (0-based) — used
   /// by the "Go to Measure" button, right under Scroll to Start.
   /// Animated (matching _scrollToStart's own feel) rather than an
@@ -652,6 +673,18 @@ class _CompositionScreenState extends State<CompositionScreen>
   /// turned on (instead of banners on the grid). Each section is a
   /// heading (blue, bold) and its text.
   static const List<List<String>> _guideSections = [
+    [
+      'RED ICONS: FINISH WHAT YOU ARE DOING',
+      "When an icon in the icon columns is red, a mode is on and the grid is busy with "
+          "it: tap the red icon again to finish, and the grid is free again for any other "
+          "editing. The icons that turn red are:\n"
+          "• Lock Mode (the padlock) — notes can't be edited (it is on during playback);\n"
+          "• Paste Mode — every tap on the grid pastes the copied note;\n"
+          "• Grace Notes — every tap on the grid adds a grace note;\n"
+          "• Legato Mode — every tap on a note sets legato;\n"
+          "• Pen — one finger draws red marks on the grid;\n"
+          "• Help (the ?) — this guide is open, and tapping an icon shows what it does.",
+    ],
     [
       'CREATE A COMPOSITION',
       "On the home screen tap 'Create Composition'. Type the title and the composer "
@@ -752,6 +785,21 @@ class _CompositionScreenState extends State<CompositionScreen>
           "Easy Read turns on by itself when you start playing from edit mode, when you rotate "
           "the labels and when you raise or lower the scale. You can turn it off whenever you "
           "want, also during playback, by tapping its icon.",
+    ],
+    [
+      'COLOURS OF THE HANDS AND DARK MODE',
+      "Each hand has its own colour, so you always see which hand plays a note. Tap the "
+          "'Dark Mode' icon (the moon) to invert the colours of the grid: the light "
+          "background becomes dark and the notes become light.\n"
+          "• Right hand — black notes with white digits (light theme); white notes with "
+          "black digits (dark theme);\n"
+          "• Left hand — blue notes with white digits; light blue notes with black digits;\n"
+          "• Additional hand — green notes with white digits; light green notes with black "
+          "digits.\n"
+          "The 'Hand Set' icon always has the colour of the hand chosen for new notes (in the "
+          "dark theme on a small black circle). With the 'Accidentals' icon on, notes with an "
+          "accidental take the colour of their sign instead (see 'See notes with "
+          "accidentals'). Tap the 'Dark Mode' icon again to go back.",
     ],
     [
       'HIDE FINGER NUMBERS',
@@ -893,7 +941,21 @@ class _CompositionScreenState extends State<CompositionScreen>
           "Measures that follow each other with the same scale make one line; a scale that "
           "comes back later gets a new line. When the piece is raised or lowered, the map "
           "shows the scales as they are now. The scale of the current measure is blue.\n"
-          "Tap a scale to close the map and go to its first measure, or tap 'Close'.",
+          "Tap a scale to close the map and go to its first measure, or tap 'Close'.\n"
+          "The same map also opens from the 'Composition Maps' icon (see 'Composition maps').",
+    ],
+    [
+      'COMPOSITION MAPS',
+      "Tap the 'Composition Maps' icon (the folded map) to choose one of three maps of the "
+          "whole composition:\n"
+          "• Scales — every scale in order, with its degrees and its measures (the same as "
+          "tapping the scale column, see 'Composition scale map');\n"
+          "• Dynamics — every dynamic (pp, p, mp, mf, f, ff …) and every crescendo and "
+          "diminuendo, in order, each with its measure and beat;\n"
+          "• Tempo — every tempo mark in order (for example Allegro = 120), with its measure "
+          "and beat.\n"
+          "In each map the line in effect at the measure on screen is blue. Tap a line to "
+          "close the map and go to its measure, or tap 'Close'.",
     ],
     [
       'CHANGE THE TEMPO',
@@ -905,9 +967,8 @@ class _CompositionScreenState extends State<CompositionScreen>
     ],
     [
       'CHANGE THE CELL SIZE',
-      "Tap the 'Cell Width' icon to make the cells wider or narrower. 'Zoom In' and "
-          "'Zoom Out' make the whole grid bigger or smaller; 'Reset Zoom' brings back the "
-          "normal size.",
+      "Tap the 'Cell Width' icon to make the cells wider or narrower. 'Zoom In' makes "
+          "the whole grid bigger; 'Reset Zoom' brings back the normal size.",
     ],
     [
       'LABEL SIZE',
@@ -957,6 +1018,14 @@ class _CompositionScreenState extends State<CompositionScreen>
           "transcription notation, with examples.",
     ],
     [
+      'HOW TO WRITE A TRANSCRIPTION',
+      "The full explanation of how to transcribe printed sheet music into text — scale "
+          "and time signature, measures, hands, beats, the line positions of the notes, "
+          "durations, accidentals, chords, finger numbers, triplets, grace notes, ornaments, "
+          "repeats, dynamics and key changes, with examples — is in the Import dialog: tap "
+          "the 'Import' icon, then tap 'Help'.",
+    ],
+    [
       'SOUND AND INSTRUMENT OF EACH HAND',
       "Tap the 'Audio' icon. In the Off and On columns choose which hands are heard. In the "
           "Instrument column tap a hand's instrument and pick another one — each hand can be "
@@ -967,10 +1036,10 @@ class _CompositionScreenState extends State<CompositionScreen>
     ],
     [
       'UNDO AND REDO',
-      "Tap the 'Undo' icon (the arrow turning left, under Repeats) to take back the last change to the "
+      "Tap the 'Undo' icon (the arrow turning left, under Edit Mode in the right column) to take back the last change to the "
           "composition: a note added, moved or deleted, a measure, a scale, a tempo, a repeat, "
           "pen marks… Tap it again to go further back, up to 50 changes. 'Redo' (the arrow "
-          "turning right, under Audio) does again what Undo took back. A drag counts as one change.",
+          "turning right, under Undo) does again what Undo took back. A drag counts as one change.",
     ],
     [
       'MORE HELP',
@@ -994,9 +1063,9 @@ class _CompositionScreenState extends State<CompositionScreen>
       bottom: 16,
       width: width,
       child: Material(
-        color: Colors.white,
+        color: AppStyle.background,
         elevation: 12,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppStyle.dialogRadius),
         clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
@@ -1006,17 +1075,13 @@ class _CompositionScreenState extends State<CompositionScreen>
               const Text(
                 'How to use Cellnotation',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
+                style: AppStyle.title,
               ),
               const SizedBox(height: 4),
               const Text(
                 'Tap any icon to see what it does.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 22, color: Colors.blue),
+                style: AppStyle.small,
               ),
               const SizedBox(height: 12),
               Expanded(
@@ -1034,36 +1099,24 @@ class _CompositionScreenState extends State<CompositionScreen>
                         children: [
                           Text(
                             '${i + 1}. $heading',
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.blue,
-                            ),
+                            style: AppStyle.bodyBold
+                                .copyWith(color: AppStyle.primary),
                           ),
                           const SizedBox(height: 6),
-                          Text(
-                            text,
-                            style: const TextStyle(
-                                fontSize: 22, color: Colors.black),
-                          ),
+                          Text(text, style: AppStyle.body),
                         ],
                       );
                     },
                   ),
                 ),
               ),
-              const Divider(thickness: 1.0),
+              const SizedBox(height: 10),
               Center(
-                child: TextButton(
+                child: AppButton(
+                  'Close',
+                  kind: AppButtonKind.secondary,
+                  width: 200,
                   onPressed: () => setState(() => _helpMode = false),
-                  child: const Text(
-                    'Close',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                    ),
-                  ),
                 ),
               ),
             ],
@@ -1085,25 +1138,15 @@ class _CompositionScreenState extends State<CompositionScreen>
 
     showDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        title: Text(
-          name,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.blue),
-        ),
-        content: Text(description, style: const TextStyle(fontSize: 22, color: Colors.black)),
+      builder: (dialogContext) => AppDialog(
+        title: name,
+        width: 480,
+        content: Text(description, style: AppStyle.body),
         actions: [
-          TextButton(
+          AppButton(
+            'Close',
+            kind: AppButtonKind.secondary,
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
-              'Close',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
           ),
         ],
       ),
@@ -1151,7 +1194,7 @@ class _CompositionScreenState extends State<CompositionScreen>
   /// when they fit, and scrollable when they don't (landscape, where
   /// the screen is too short for all of them) — so the lowest icons are
   /// never cut off.
-  /// UNDO — in the left icon column, under Repeats. Takes back the last change to the
+  /// UNDO — in the right icon column, under Edit Mode. Takes back the last change to the
   /// composition (notes, measures, scale, tempo, repeats, marks…).
   Widget _undoButton(BuildContext context) {
     return IconButton(
@@ -1170,19 +1213,13 @@ class _CompositionScreenState extends State<CompositionScreen>
               () {
             if (_isPlaying) return;
             if (!controller.undo()) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  duration: Duration(seconds: 2),
-                  content: Text('Nothing to undo.',
-                      style: TextStyle(fontSize: 22)),
-                ),
-              );
+              showAppMessage(context, 'Nothing to undo.');
             }
           }),
     );
   }
 
-  /// REDO — in the right icon column, under Audio.
+  /// REDO — in the right icon column, under Undo.
   Widget _redoButton(BuildContext context) {
     return IconButton(
       icon: Transform.rotate(
@@ -1200,13 +1237,7 @@ class _CompositionScreenState extends State<CompositionScreen>
               () {
             if (_isPlaying) return;
             if (!controller.redo()) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  duration: Duration(seconds: 2),
-                  content: Text('Nothing to redo.',
-                      style: TextStyle(fontSize: 22)),
-                ),
-              );
+              showAppMessage(context, 'Nothing to redo.');
             }
           }),
     );
@@ -1232,8 +1263,14 @@ class _CompositionScreenState extends State<CompositionScreen>
     );
   }
 
-  /// The blank space between groups of toolbar icons — smaller in
-  /// landscape, where height is short.
+  /// The break between two groups of icons in a toolbar column — an
+  /// empty space (no line), per request.
+  Widget _iconDivider() {
+    final landscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
+    return SizedBox(height: landscape ? 8 : 20);
+  }
+
   Widget _iconGap(BuildContext context) {
     final landscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
@@ -1254,15 +1291,7 @@ class _CompositionScreenState extends State<CompositionScreen>
     // Same rule as unlocking with the lock icon: a raised/lowered
     // scale must be reset first.
     if (controller.isScaleRaised || controller.isScaleLowered) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          duration: Duration(seconds: 3),
-          content: Text(
-            'To go back to edit mode reset the scale of the composition to original.',
-            style: TextStyle(fontSize: 22),
-          ),
-        ),
-      );
+      showAppMessage(context, 'To go back to edit mode reset the scale of the composition to original.', seconds: 3);
       return;
     }
     if (_isPlaying) _pausePlayback();
@@ -1276,12 +1305,7 @@ class _CompositionScreenState extends State<CompositionScreen>
       controller.toggleCompensatedNotation();
     }
     setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        duration: Duration(seconds: 1),
-        content: Text('Edit mode.', style: TextStyle(fontSize: 22)),
-      ),
-    );
+    showAppMessage(context, 'Edit mode.', seconds: 1);
   }
 
   void _setOrientationLocked(BuildContext context, bool locked) {
@@ -1397,12 +1421,7 @@ class _CompositionScreenState extends State<CompositionScreen>
               await service.deleteComposition(id);
             } catch (e) {
               if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  duration: const Duration(seconds: 2),
-                  content: Text('Delete failed: $e', style: const TextStyle(fontSize: 22)),
-                ),
-              );
+              showAppMessage(context, 'Delete failed: $e');
               return;
             }
           }
@@ -1445,12 +1464,7 @@ class _CompositionScreenState extends State<CompositionScreen>
   Future<void> _performSave(BuildContext context) async {
     final service = CompositionService();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Saving...', style: TextStyle(fontSize: 22)),
-        duration: Duration(seconds: 1),
-      ),
-    );
+    showAppMessage(context, 'Saving...', seconds: 1);
 
     // Never save the temporary measures that play the repeats: save
     // the composition as in edit mode, then put them back.
@@ -1467,23 +1481,13 @@ class _CompositionScreenState extends State<CompositionScreen>
       }
 
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          duration: Duration(seconds: 1),
-          content: Text('Composition saved', style: TextStyle(fontSize: 22)),
-        ),
-      );
+      showAppMessage(context, 'Composition saved', seconds: 1);
     } catch (e) {
       if (repeatsPlayedOut && !controller.playbackExpanded) {
         controller.expandReprises();
       }
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 1),
-          content: Text('Save failed: $e', style: const TextStyle(fontSize: 22)),
-        ),
-      );
+      showAppMessage(context, 'Save failed: $e', seconds: 1);
     }
   }
 
@@ -1609,7 +1613,7 @@ class _CompositionScreenState extends State<CompositionScreen>
 
                   Container(
                     width: 46,
-                    color: Colors.grey.shade300,
+                    color: AppStyle.pill,
                     child: Theme(
                       data: Theme.of(context).copyWith(
                         iconButtonTheme: IconButtonThemeData(
@@ -1652,7 +1656,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
                             child: Icon(Icons.dark_mode,
                               color: controller.isDarkMode
-                                  ? Colors.blue
+                                  ? AppStyle.primary
                                   : Colors.black,
                             ),
                           ),
@@ -1660,7 +1664,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                               ? 'Dark Mode on'
                               : 'Dark Mode off',
                           onPressed: _withHelp(
-                              'Dark Mode: \nToggles a background color.',
+                              'Dark Mode: \nInverts the colours of the grid: the dark background becomes light and the light becomes dark. Right-hand notes are black in the light theme and white in the dark theme, left-hand notes blue and light blue, additional-hand notes green and light green. Tap again to go back.',
                                   () {
                                 controller.toggleDarkMode();
                                 // ScaffoldMessenger.of(context).showSnackBar(
@@ -1672,6 +1676,27 @@ class _CompositionScreenState extends State<CompositionScreen>
                                 //     ),
                                 //   ),
                                 // );
+                              }),
+                        ),
+
+                        // TO SHOW TITLE
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.face_6_rounded,
+                              color: _toShowTitle
+                                  ? AppStyle.primary
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: _toShowTitle
+                              ? 'Title is hidden'
+                              : 'Title is shown',
+                          onPressed: _withHelp(
+                              'Title Mode: \nShows or hides the title of the composition.',
+                                  () {
+                                _showTitle();
                               }),
                         ),
 
@@ -1704,93 +1729,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                           },
                         ),
 
-                        // TO SHOW TITLE
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.face_6_rounded,
-                              color: _toShowTitle
-                                  ? Colors.blue
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: _toShowTitle
-                              ? 'Title is hidden'
-                              : 'Title is shown',
-                          onPressed: _withHelp(
-                              'Title Mode: \nShows or hides the title of the composition.',
-                                  () {
-                                _showTitle();
-                              }),
-                        ),
-
-
-                        _iconGap(context),
-
-
-                        // HIDE FINGER
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.touch_app,
-                              color: controller.hideFingerNumbers
-                                  ? Colors.blue
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: controller.hideFingerNumbers
-                              ? 'Finger Numbers off'
-                              : 'Finger Numbers on',
-                          onPressed: _withHelp(
-                              'No Fingers Mode: \nHides fingering numbers.',
-                                  () {
-                                controller.toggleHideFingerNumbers();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    duration: const Duration(seconds: 1),
-                                    content: Text(
-                                      controller.hideFingerNumbers ? 'Fingers hidden.' : 'Fingers visible.',
-                                      style: const TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
-                              }),
-                        ),
-
-
-                        // SHOW ACCIDENTAL
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.open_in_full_sharp,
-                              color: controller.highlightAccidentalNotes
-                                  ? Colors.blue
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: controller.highlightAccidentalNotes
-                              ? 'Accidentals on'
-                              : 'Accidentals off',
-                          onPressed: _withHelp(
-                              'Accidentals Mode: \nHighlights notes outside the current scale.',
-                                  () {
-                                controller.toggleHighlightAccidentalNotes();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    duration: const Duration(seconds: 1),
-                                    content: Text(
-                                      controller.highlightAccidentalNotes
-                                          ? 'Notes with accidentals are highlighted.'
-                                          : 'Notes with accidentals are back to normal.',
-                                      style: const TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
-                              }),
-                        ),
+                        _iconDivider(),
 
                         // RAISE SCALE
                         IconButton(
@@ -1798,7 +1737,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
                             child: Icon(Icons.arrow_upward,
                               color: controller.isScaleRaised
-                                  ? Colors.blue
+                                  ? AppStyle.primary
                                   : Colors.black,
                             ),
                           ),
@@ -1823,18 +1762,9 @@ class _CompositionScreenState extends State<CompositionScreen>
                                 if (!controller.showCompensatedNotation) {
                                   controller.toggleCompensatedNotation();
                                 }
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    duration: Duration(seconds: 2),
-                                    content: Text(
-                                      'Scale of composition is a semitone higher.',
-                                      style: TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
+                                showAppMessage(context, 'Scale of composition is a semitone higher.');
                               }),
                         ),
-
 
                         // RESET SCALE
                         IconButton(
@@ -1872,20 +1802,11 @@ class _CompositionScreenState extends State<CompositionScreen>
                                 if (controller.showCompensatedNotation) {
                                   controller.toggleCompensatedNotation();
                                 }
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    duration: const Duration(seconds: 2),
-                                    content: Text(
-                                      wasAlreadyOriginal
-                                          ? 'Scale of composition is already original.'
-                                          : 'Scale of composition is reset to original.',
-                                      style: const TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
+                                showAppMessage(context, wasAlreadyOriginal
+                                    ? 'Scale of composition is already original.'
+                                    : 'Scale of composition is reset to original.');
                               }),
                         ),
-
 
                         // LOWER SCALE
                         IconButton(
@@ -1893,7 +1814,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
                             child: Icon(Icons.arrow_downward,
                               color: controller.isScaleLowered
-                                  ? Colors.blue
+                                  ? AppStyle.primary
                                   : Colors.black,
                             ),
                           ),
@@ -1915,297 +1836,165 @@ class _CompositionScreenState extends State<CompositionScreen>
                                 if (!controller.showCompensatedNotation) {
                                   controller.toggleCompensatedNotation();
                                 }
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    duration: Duration(seconds: 2),
-                                    content: Text(
-                                      'Scale of composition is a semitone lower.',
-                                      style: TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
+                                showAppMessage(context, 'Scale of composition is a semitone lower.');
                               }),
                         ),
 
-
-                        _iconGap(context),
-
-                        // SCROLL LOCK
+                        // GRID SIZE
                         IconButton(
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              controller.inputLocked
-                                  ? Icons.lock
-                                  : Icons.lock_open,
-                              color: controller.inputLocked
-                                  ? Colors.red
+                            child: Icon(Icons.grid_on,
+                              color: controller.isCellWidthChanged
+                                  ? AppStyle.primary
                                   : Colors.black,
                             ),
                           ),
-                          tooltip: controller.inputLocked
-                              ? 'Lock Mode on'
-                              : 'Lock Mode off',
+                          tooltip: 'Cell Width',
                           onPressed: _withHelp(
-                              'Lock Mode: \nPrevents from editing.',
+                              'Cell Width: \nAdjusts the width of cells.',
                                   () {
-                                if (!controller.inputLocked) {
-                                  // Locking never breaks anything —
-                                  // no guard needed for this
-                                  // direction.
-                                  controller.toggleInputLocked();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      duration: Duration(seconds: 1),
-                                      content: Text(
-                                        'Lock Mode on.',
-                                        style: TextStyle(fontSize: 22),
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
-                                // Trying to UNLOCK from here on.
-                                // Blocked during playback, per
-                                // request — Lock Mode is what makes
-                                // grid taps pause/resume playback
-                                // instead of editing (see
-                                // isPlaying: controller.inputLocked
-                                // passed to GridWidget below), so
-                                // unlocking mid-playback would break
-                                // that.
-                                if (_isPlaying) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      duration: Duration(seconds: 2),
-                                      content: Text(
-                                        'Pause playback first.',
-                                        style: TextStyle(fontSize: 22),
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
-                                // Same guard for a raised/lowered
-                                // scale, per request — the ONLY way
-                                // to release the lock in this case is
-                                // Reset Scale (see that button's own
-                                // handler above).
-                                if (controller.isScaleRaised ||
-                                    controller.isScaleLowered) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      duration: Duration(seconds: 3),
-                                      content: Text(
-                                        'To disable Lock Mode reset the scale of the composition to original.',
-                                        style: TextStyle(fontSize: 22),
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
-                                // Unlocking also turns Easy Read Mode
-                                // off at the same time, per request
-                                // — tapping Unlock is now the ONLY
-                                // way out of Easy Read Mode, rather
-                                // than requiring Easy Read to be
-                                // turned off first as a separate
-                                // step.
-                                controller.toggleInputLocked();
-                                if (controller.showCompensatedNotation) {
-                                  controller.toggleCompensatedNotation();
-                                }
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    duration: Duration(seconds: 1),
-                                    content: Text(
-                                      'Lock Mode off.',
-                                      style: TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
-                              }),
-                        ),
-
-                        // EASY READ MODE
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(Icons.auto_fix_high,
-                              color: controller.showCompensatedNotation
-                                  ? Colors.blue
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: controller.showCompensatedNotation
-                              ? 'Easy Read Mode on'
-                              : 'Easy Read Mode off',
-                          onPressed: _withHelp(
-                              'Easy Read Mode: \nShows a simplified notation.',
-                                  () {
-                                // Easy Read Mode can be switched off
-                                // and on at any time, also while
-                                // playing, per request.
-                                // Same guard while the scale is
-                                // raised/lowered, per request — it's
-                                // already forced on by the RAISE/
-                                // LOWER SCALE buttons, and the ONLY
-                                // way to release it in this case is
-                                // Reset Scale.
-                                if (controller.isScaleRaised ||
-                                    controller.isScaleLowered) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      duration: Duration(seconds: 3),
-                                      content: Text(
-                                        'To disable Easy Read Mode reset the scale of the composition to original.',
-                                        style: TextStyle(fontSize: 22),
-                                      ),
-                                    ),
-                                  );
-                                  return;
-                                }
-                                controller.toggleCompensatedNotation();
-                                // In playback (Scroll Lock on) only the
-                                // notation changes — the scrolling and
-                                // tap-to-pause stay. In edit mode, turning
-                                // Easy Read on also turns Scroll Lock on
-                                // (as before), since notes can't be edited
-                                // in Easy Read.
-                                if (!_isPlaying &&
-                                    controller.showCompensatedNotation &&
-                                    !controller.inputLocked) {
-                                  controller.toggleInputLocked();
-                                }
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    duration: const Duration(seconds: 1),
-                                    content: Text(
-                                      controller.showCompensatedNotation
-                                          ? 'Easy Read Mode on.'
-                                          : 'Easy Read Mode off.',
-                                      style: const TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
-                              }),
-                        ),
-
-                        // ROTATE
-                        IconButton(
-                          // Icon itself rotated 180° while the mode is
-                          // on, per request, so the button visually
-                          // matches the rotated state it represents.
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(Icons.rotate_left,
-                              color: controller.rotatePitchText
-                                  ? Colors.blue
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: controller.rotatePitchText
-                              ? 'Rotate on'
-                              : 'Rotate off',
-                          onPressed: _withHelp(
-                              'Rotate Mode: \nRotates labels for reading with the device turned sideways.',
-                                  () {
-                                controller.toggleRotatePitchText();
-                                _setOrientationLocked(
+                                cellWidthDialog(
                                   context,
-                                  controller.rotatePitchText,
+                                  controller,
                                 );
                               }),
                         ),
 
-                        // SHOW REFERENCE COLUMNS (letter name +
-                        // transcription) — independent from Show
-                        // Title, per request.
+
+                        // IMPORT
                         IconButton(
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.assist_walker_sharp,
-                              color: _toShowReferenceColumns
-                                  ? Colors.blue
-                                  : Colors.black,
+                            child: const Icon(
+                              Icons.file_download,
+                              color: Colors.black,
                             ),
                           ),
-                          tooltip: _toShowReferenceColumns
-                              ? 'Reference Columns shown'
-                              : 'Reference Columns hidden',
+                          tooltip: 'Import',
                           onPressed: _withHelp(
-                              'Reference Columns: \nShows or hides two columns: the letter name of each row (C4, A5#) and the staff line numbers (0 = the line of middle C, 1, 2 … above, -1, -2 … below; the rows between lines are empty).',
+                              'Import: \nImports a transcription pasted in the line-position notation.',
                                   () {
-                                setState(() {
-                                  _toShowReferenceColumns =
-                                  !_toShowReferenceColumns;
-                                });
+                                // The old fixed-batch list (and its
+                                // whole intermediate picker dialog)
+                                // has been removed, per request —
+                                // this button now opens the paste-
+                                // your-own dialog directly, since
+                                // that dialog is the app's only
+                                // remaining way to import a
+                                // transcription.
+                                sheetMusicTranscriptionDialog(
+                                  context: context,
+                                  controller: controller,
+                                );
                               }),
                         ),
 
-                        // PEN — red marks for places to check later.
-                        // Red while on; tapping it again finishes.
+                        // EXPORT
                         IconButton(
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.draw,
-                              color: controller.penMode
-                                  ? Colors.red
-                                  : Colors.black,
+                            child: const Icon(
+                              Icons.file_upload,
+                              color: Colors.black,
                             ),
                           ),
-                          tooltip: 'Pen',
+                          tooltip: 'Export',
                           onPressed: _withHelp(
-                            'Pen: \nDraw red marks on the grid with your finger to mark places to check later. While it is on (red), one finger draws and the grid does not scroll; use Pen, Eraser, Undo or Clear all in the bar at the top of the grid. Tap this icon again to finish. Marks are saved with the composition.',
-                            hasMeasures
-                                ? () {
-                              controller.togglePenMode();
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  duration: const Duration(seconds: 1),
-                                  content: Text(
-                                    controller.penMode
-                                        ? 'Pen on — draw with your finger.'
-                                        : 'Pen off.',
-                                    style: const TextStyle(fontSize: 22),
-                                  ),
-                                ),
-                              );
-                            }
-                                : null,
-                          ),
+                              'Export: \nExports a range of measures as plain text.',
+                                  () {
+                                measureRangeDialog(
+                                  context: context,
+                                  controller: controller,
+                                  title: 'Export Measures',
+                                  actionLabel: 'Export',
+                                  actionColor: AppStyle.primary,
+                                  onConfirm: (from, to) {
+                                    final exported = controller.exportMeasureRange(from, to);
+                                    // Round-trippable notation text —
+                                    // the SAME line-position format
+                                    // sheetMusicTranscriptionDialog
+                                    // reads — the only thing shown
+                                    // here now, per request (the
+                                    // separate readable-summary
+                                    // section was removed), so this
+                                    // whole export can be copied
+                                    // straight back into that
+                                    // dialog. The scale/time-
+                                    // signature header line is
+                                    // taken from the FIRST measure in
+                                    // the range (this notation has no
+                                    // way to declare a mid-range
+                                    // change, matching the parser's
+                                    // own limitation).
+                                    final firstMeasure = controller.measures[from];
+                                    final denominator = NoteDuration.whole.ticks ~/
+                                        firstMeasure.timeSignature.beatDuration.ticks;
+                                    final transcriptionText =
+                                    formatMeasuresAsCellnotationText(
+                                      exported,
+                                      scaleName: firstMeasure.scaleName,
+                                      timeSignatureBeats:
+                                      firstMeasure.timeSignature.beats,
+                                      timeSignatureDenominator: denominator,
+                                      // Dynamics, crescendo / diminuendo
+                                      // and pedal: a "dy …" line per measure.
+                                      extraLines: controller.exportDynamicsLines(
+                                          from, to, beatMarker),
+                                    );
+                                    Future.delayed(Duration.zero, () {
+                                      showDialog(
+                                        context: context,
+                                        builder: (resultContext) => AppDialog(
+                                          title: 'Exported Measures',
+                                          width: 480,
+                                          content: Container(
+                                            height: 400,
+                                            padding: const EdgeInsets.all(14),
+                                            decoration: BoxDecoration(
+                                              color: AppStyle.pill,
+                                              borderRadius: BorderRadius.circular(
+                                                  AppStyle.fieldRadius),
+                                            ),
+                                            child: SingleChildScrollView(
+                                              child: SelectableText(
+                                                transcriptionText,
+                                                style: const TextStyle(
+                                                  fontSize: 18,
+                                                  fontFamily: 'monospace',
+                                                  color: AppStyle.text,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          actions: [
+                                            AppButton(
+                                              'Close',
+                                              kind: AppButtonKind.secondary,
+                                              onPressed: () =>
+                                                  Navigator.pop(resultContext),
+                                            ),
+                                            AppButton(
+                                              'Copy',
+                                              kind: AppButtonKind.primary,
+                                              icon: Icons.copy,
+                                              onPressed: () async {
+                                                await Clipboard.setData(
+                                                  ClipboardData(text: transcriptionText),
+                                                );
+                                                if (!resultContext.mounted) return;
+                                                showAppMessage(resultContext,
+                                                    'Transcription is copied to clipboard.');
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    });
+                                  },
+                                );
+                              }),
                         ),
-
-                        // REPEATS — measure numbers as in the printed score
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.repeat,
-                              color: controller.repriseExpanded ||
-                                  controller.reprises.isNotEmpty
-                              // green, like the repeat signs on the grid
-                                  ? const Color(0xFF2E7D32)
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: 'Repeats',
-                          onPressed: _withHelp(
-                            'Repeats: \nSet reprises the way printed music writes them: a simple reprise 𝄆 𝄇, a reprise with voltas 1. and 2., 𝄋 Segno al Fine, or 𝄋 Segno al Coda. In edit mode you see the signs. While playing (Scroll Lock on) the repeated measures are added after the place where the music goes back, with green numbers copying the measures they repeat; turning Scroll Lock off removes them and the signs come back. Repeats can be changed in edit mode only.',
-                            hasMeasures
-                                ? () => repeatsDialog(context, controller)
-                                : null,
-                          ),
-                        ),
-
-                        // UNDO — under Repeats.
-                        _undoButton(context),
-
-
-
-                        _iconGap(context),
 
 
                         // ZOOM IN
@@ -2215,7 +2004,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                             child: Icon(
                               Icons.zoom_in,
                               color: controller.isZoomedIn
-                                  ? Colors.blue
+                                  ? AppStyle.primary
                                   : Colors.black,
                             ),
                           ),
@@ -2237,35 +2026,6 @@ class _CompositionScreenState extends State<CompositionScreen>
                               }),
                         ),
 
-                        // ZOOM OUT
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.zoom_out,
-                              color: controller.isZoomedOut
-                                  ? Colors.blue
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: 'Zoom Out',
-                          onPressed: _withHelp(
-                              'Zoom Out: \nShrinks the grid.',
-                                  () {
-                                // Only zoomY (cell HEIGHT) changes
-                                // here, per request — zoomX (cell
-                                // WIDTH) is passed through
-                                // unchanged, so Zoom Out no longer
-                                // touches width at all, keeping
-                                // isCellWidthChanged's own icon
-                                // independent of this button.
-                                controller.setZoom(
-                                  controller.zoomX,
-                                  controller.zoomY - 0.1,
-                                );
-                              }),
-                        ),
-
                         // RESET
                         IconButton(
                           icon: Transform.rotate(
@@ -2281,311 +2041,37 @@ class _CompositionScreenState extends State<CompositionScreen>
                             controller.resetZoom,
                           ),
                         ),
-                      ]),
-                    ),
-                  ),
 
-
-                  Container(
-                    width: 46,
-                    height: double.infinity,
-                    color: Colors.grey.shade300,
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        iconButtonTheme: IconButtonThemeData(
-                          style: IconButton.styleFrom(
-                            padding: const EdgeInsets.all(4),
-                            minimumSize: const Size(44, 44),
-                            iconSize: 28,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                        ),
-                      ),
-                      child: _iconColumn(context, [
-
-                        _iconGap(context),
-
-                        // SAVE
+                        // MAPS — a choice of the composition's maps:
+                        // scales, dynamics, tempo (in place of the
+                        // former Zoom Out icon).
                         IconButton(
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: const Icon(Icons.save,
+                            child: const Icon(
+                              Icons.map_outlined,
                               color: Colors.black,
                             ),
                           ),
-                          tooltip: 'Save Composition',
+                          tooltip: 'Composition Maps',
                           onPressed: _withHelp(
-                              'Save Composition: \nSaves the current composition.',
-                                  () {
-                                _saveComposition(context);
-                              }),
-                        ),
-
-                        // NEW COMPOSITION
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: const Icon(Icons.library_add,
-                              color: Colors.black,
-                            ),
-                          ),
-                          tooltip: 'New Composition',
-                          onPressed: _withHelp(
-                              'New Composition: \nStarts a brand new composition.',
-                                  () {
-                                _showCreateDialog(context);
-                              }),
-                        ),
-
-                        // ADD MEASURES
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: const Icon(Icons.copy,
-                              color: Colors.black,
-                            ),
-                          ),
-                          tooltip: 'Add Measures',
-                          onPressed: _withHelp(
-                              'Add Measures: \nAppends more measures to the composition.',
-                                  () {
-                                _openAppendMeasuresForm(context);
-                              }),
-                        ),
-
-                        // GRID FONT SIZE
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.format_size,
-                              // Highlighted when the labels are SMALL
-                              // (large is the normal size).
-                              color: controller.gridFontSize ==
-                                  DefaultValues.gridFontSize
-                                  ? Colors.blue
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: controller.gridFontSize ==
-                              DefaultValues.gridFontSize
-                              ? 'Small Labels Mode on'
-                              : 'Small Labels Mode off',
-                          onPressed: _withHelp(
-                              'Small Labels Mode: \nThe labels on the grid are large; this makes them smaller (the icon is highlighted). Tap it again for the large labels.',
-                                  () {
-                                controller.toggleGridFontSize();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    duration: const Duration(seconds: 1),
-                                    content: Text(
-                                      controller.gridFontSize ==
-                                          DefaultValues.gridFontSize
-                                          ? 'Small Labels Mode on.'
-                                          : 'Small Labels Mode off.',
-                                      style: const TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
-                              }),
-                        ),
-
-                        _iconGap(context),
-
-                        // HAND
-                        CompositedTransformTarget(
-                          link: _handIconLink,
-                          child: IconButton(
-                            // Rotated the same way as every other toolbar
-                            // icon now, matching request — my earlier
-                            // exclusion of this one was wrong.
-                            icon: Transform.rotate(
-                              angle: controller.rotatePitchText ? -pi / 2 : 0,
-                              child: Icon(Icons.pan_tool,
-                                // Three states now that Hand.additional
-                                // exists: right = black, left = blue,
-                                // additional = green (per request).
-                                color: controller.currentHand == Hand.right
-                                    ? Colors.black
-                                    : controller.currentHand == Hand.left
-                                    ? Colors.blue
-                                    : Colors.green,
-                              ),
-                            ),
-                            tooltip: 'Hand Set',
-                            onPressed: _withHelp(
-                                'Hand Set: \nOpens a menu to set hand for newly entered notes.',
-                                    () {
-                                  // Always opens the 3-way picker now —
-                                  // the separate "Additional Hand Mode"
-                                  // gate was removed, per request, but
-                                  // Hand.additional still needs a way
-                                  // to be reached, so this dialog is
-                                  // now the Hand button's only
-                                  // behavior.
-                                  handDialog(
-                                    context: context,
-                                    controller: controller,
-                                  );
-                                }),
+                            'Composition Maps: \nOpens a choice of three maps of the whole composition: the scales (with their degrees and measures), the dynamics (pp … ff, crescendo, diminuendo) and the tempo marks — each with its measure and beat. The one in effect at the measure on screen is blue; tap a line to go to its measure.',
+                            hasMeasures
+                                ? () {
+                              compositionMapsDialog(
+                                context: context,
+                                controller: controller,
+                                currentMeasureIndex: _measureIndexOnScreen,
+                                onGoToMeasure: (measureIndex) {
+                                  _scrollToMeasure(measureIndex);
+                                },
+                              );
+                            }
+                                : null,
                           ),
                         ),
 
-                        // ADDITIONAL HAND MODE toggle removed, per
-                        // request — Hand.additional stays in the enum
-                        // and in handDialog's picker; the Hand button
-                        // below now always opens that dialog instead
-                        // of being gated by a separate mode toggle.
-
-                        // DURATION
-                        CompositedTransformTarget(
-                          link: _durationIconLink,
-                          child: IconButton(
-                            icon: Transform.rotate(
-                              angle: controller.rotatePitchText ? -pi / 2 : 0,
-                              child: const Icon(Icons.av_timer,
-                                color: Colors.black,
-                              ),
-                            ),
-                            tooltip: 'Note Duration',
-                            onPressed: _withHelp(
-                                'Note Duration: \nOpens a menu to set duration for newly entered notes.',
-                                    () {
-                                  globalDurationDialog(
-                                    context,
-                                    controller,
-                                  );
-                                }),
-                          ),
-                        ),
-
-                        // GRACE NOTES
-                        CompositedTransformTarget(
-                          link: _graceNotesIconLink,
-                          child: IconButton(
-                            icon: Transform.rotate(
-                              angle: controller.rotatePitchText ? -pi / 2 : 0,
-                              child: Icon(
-                                Icons.grain,
-                                color: controller.isAddingGraceNotes
-                                    ? Colors.red
-                                    : Colors.black,
-                              ),
-                            ),
-                            tooltip: controller.isAddingGraceNotes
-                                ? 'Grace Notes Mode on'
-                                : 'Grace Notes Mode off',
-                            onPressed: _withHelp(
-                                'Grace Notes Mode: \nStops adding grace notes.',
-                                    () {
-                                  final wasOn = controller.isAddingGraceNotes;
-                                  controller.stopAddingGraceNotes();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      duration: const Duration(seconds: 1),
-                                      content: Text(
-                                        'Grace Notes Mode is disable.',
-                                        style: const TextStyle(fontSize: 22),
-                                      ),
-                                    ),
-                                  );
-                                }),
-                          ),
-                        ),
-
-                        // LEGATO
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.airline_stops_outlined,
-                              color: controller.legatoMode
-                                  ? Colors.red
-                                  : Colors.black,
-                            ),
-                          ),
-                          tooltip: controller.legatoMode
-                              ? 'Legato Mode on'
-                              : 'Legato Mode off',
-                          onPressed: _withHelp(
-                              'Legato Mode: \nSets legato on each tapped note.',
-                                  () {
-                                controller.toggleLegatoMode();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    duration: const Duration(seconds: 1),
-                                    content: Text(
-                                      controller.legatoMode ? 'Legato Mode on.' : 'Legato Mode off.',
-                                      style: const TextStyle(fontSize: 22),
-                                    ),
-                                  ),
-                                );
-                              }),
-                        ),
-
-
-                        // PASTE
-                        // if (controller.canPaste)
-                        CompositedTransformTarget(
-                          link: _pasteIconLink,
-                          child: IconButton(
-                            icon: Transform.rotate(
-                              angle: controller.rotatePitchText ? -pi / 2 : 0,
-                              child: Icon(Icons.control_point_duplicate,
-                                color: controller.pasteMode
-                                    ? Colors.red
-                                    : Colors.black,
-                              ),
-                            ),
-                            tooltip: 'Paste Mode',
-                            onPressed: _withHelp(
-                                'Paste Mode: \nStops pasting previously copied note.',
-                                    () {
-                                  if (controller.pasteMode) {
-                                    controller.exitPasteMode();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        duration: const Duration(seconds: 1),
-                                        content: Text(
-                                          'Paste Mode is disable.',
-                                          style: const TextStyle(fontSize: 22),
-                                        ),
-                                      ),
-                                    );
-                                  } else {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        duration: const Duration(seconds: 1),
-                                        content: Text(
-                                          'Paste Mode is disable',
-                                          style: const TextStyle(fontSize: 22),
-                                        ),
-                                      ),
-                                    );
-                                  }
-
-                                }),
-                          ),
-                        ),
-
-                        _iconGap(context),
-
-                        // EDIT MODE — back to editing from playback
-                        IconButton(
-                          icon: Transform.rotate(
-                            angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(
-                              Icons.edit,
-                              color: _inEditMode ? Colors.blue : Colors.black,
-                            ),
-                          ),
-                          tooltip: _inEditMode ? 'Edit Mode on' : 'Back to Edit Mode',
-                          onPressed: _withHelp(
-                            'Edit Mode: \nGoes back to editing from playback in one tap: stops playback and turns off Scroll Lock, Easy Read and Rotate. The repeated measures added for playback are removed, and repeat and arpeggio signs are shown again. Blue when you are already in edit mode.',
-                            _enterEditMode,
-                          ),
-                        ),
+                        _iconDivider(),
 
                         // PLAYBACK - PAUSE
                         IconButton(
@@ -2595,7 +2081,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                               _isPlaying ? Icons.pause : Icons.play_arrow,
                               // Blue in playback mode, black in edit
                               // mode (when the Edit Mode pen is blue).
-                              color: _inEditMode ? Colors.black : Colors.blue,
+                              color: _inEditMode ? Colors.black : AppStyle.primary,
                             ),
                           ),
                           tooltip: _isPlaying ? 'Pause' : 'Play',
@@ -2697,7 +2183,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                                   : Icons.volume_off,
                               // Blue when only some hands are heard.
                               color: controller.isSoundPartial
-                                  ? Colors.blue
+                                  ? AppStyle.primary
                                   : Colors.black,
                             ),
                           ),
@@ -2709,188 +2195,536 @@ class _CompositionScreenState extends State<CompositionScreen>
                               }),
                         ),
 
-                        // REDO — under Audio.
-                        _redoButton(context),
-
-
-                        _iconGap(context),
-
-                        // GRID SIZE
+                        // ROTATE
                         IconButton(
+                          // Icon itself rotated 180° while the mode is
+                          // on, per request, so the button visually
+                          // matches the rotated state it represents.
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: Icon(Icons.grid_on,
-                              color: controller.isCellWidthChanged
-                                  ? Colors.blue
+                            child: Icon(Icons.rotate_left,
+                              color: controller.rotatePitchText
+                                  ? AppStyle.primary
                                   : Colors.black,
                             ),
                           ),
-                          tooltip: 'Cell Width',
+                          tooltip: controller.rotatePitchText
+                              ? 'Rotate on'
+                              : 'Rotate off',
                           onPressed: _withHelp(
-                              'Cell Width: \nAdjusts the width of cells.',
+                              'Rotate Mode: \nRotates labels for reading with the device turned sideways.',
                                   () {
-                                cellWidthDialog(
+                                controller.toggleRotatePitchText();
+                                _setOrientationLocked(
                                   context,
-                                  controller,
+                                  controller.rotatePitchText,
                                 );
                               }),
                         ),
 
-                        // EXPORT
+                      ]),
+                    ),
+                  ),
+
+
+                  Container(
+                    width: 46,
+                    height: double.infinity,
+                    color: AppStyle.pill,
+                    child: Theme(
+                      data: Theme.of(context).copyWith(
+                        iconButtonTheme: IconButtonThemeData(
+                          style: IconButton.styleFrom(
+                            padding: const EdgeInsets.all(4),
+                            minimumSize: const Size(44, 44),
+                            iconSize: 28,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ),
+                      child: _iconColumn(context, [
+
+                        _iconGap(context),
+
+                        // SAVE
                         IconButton(
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: const Icon(
-                              Icons.file_upload,
+                            child: const Icon(Icons.save,
                               color: Colors.black,
                             ),
                           ),
-                          tooltip: 'Export',
+                          tooltip: 'Save Composition',
                           onPressed: _withHelp(
-                              'Export: \nExports a range of measures as plain text.',
+                              'Save Composition: \nSaves the current composition.',
                                   () {
-                                measureRangeDialog(
-                                  context: context,
-                                  controller: controller,
-                                  title: 'Export Measures',
-                                  actionLabel: 'Export',
-                                  actionColor: Colors.blue,
-                                  onConfirm: (from, to) {
-                                    final exported = controller.exportMeasureRange(from, to);
-                                    // Round-trippable notation text —
-                                    // the SAME line-position format
-                                    // sheetMusicTranscriptionDialog
-                                    // reads — the only thing shown
-                                    // here now, per request (the
-                                    // separate readable-summary
-                                    // section was removed), so this
-                                    // whole export can be copied
-                                    // straight back into that
-                                    // dialog. The scale/time-
-                                    // signature header line is
-                                    // taken from the FIRST measure in
-                                    // the range (this notation has no
-                                    // way to declare a mid-range
-                                    // change, matching the parser's
-                                    // own limitation).
-                                    final firstMeasure = controller.measures[from];
-                                    final denominator = NoteDuration.whole.ticks ~/
-                                        firstMeasure.timeSignature.beatDuration.ticks;
-                                    final transcriptionText =
-                                    formatMeasuresAsCellnotationText(
-                                      exported,
-                                      scaleName: firstMeasure.scaleName,
-                                      timeSignatureBeats:
-                                      firstMeasure.timeSignature.beats,
-                                      timeSignatureDenominator: denominator,
-                                      // Dynamics, crescendo / diminuendo
-                                      // and pedal: a "dy …" line per measure.
-                                      extraLines: controller.exportDynamicsLines(
-                                          from, to, beatMarker),
-                                    );
-                                    Future.delayed(Duration.zero, () {
-                                      showDialog(
-                                        context: context,
-                                        builder: (resultContext) => AlertDialog(
-                                          backgroundColor: Colors.white,
-                                          surfaceTintColor: Colors.white,
-                                          title: const Text(
-                                            'Exported Measures',
-                                            style: TextStyle(
-                                              fontSize: 22,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                          content: SizedBox(
-                                            width: 400,
-                                            height: 400,
-                                            child: SingleChildScrollView(
-                                              child: SelectableText(
-                                                transcriptionText,
-                                                style: const TextStyle(
-                                                  fontSize: 18,
-                                                  fontFamily: 'monospace',
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () async {
-                                                await Clipboard.setData(
-                                                  ClipboardData(text: transcriptionText),
-                                                );
-                                                if (!resultContext.mounted) return;
-                                                ScaffoldMessenger.of(resultContext)
-                                                    .showSnackBar(
-                                                  const SnackBar(
-                                                    duration: Duration(seconds: 2),
-                                                    content: Text(
-                                                      'transcription is copied to clipboard',
-                                                      style: TextStyle(fontSize: 22),
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                              child: const Text(
-                                                'Copy',
-                                                style: TextStyle(
-                                                  fontSize: 22,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.blue,
-                                                ),
-                                              ),
-                                            ),
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(resultContext),
-                                              child: const Text(
-                                                'Close',
-                                                style: TextStyle(
-                                                  fontSize: 22,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Colors.black,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    });
-                                  },
-                                );
+                                _saveComposition(context);
                               }),
                         ),
 
-                        // IMPORT
+                        // NEW COMPOSITION
                         IconButton(
                           icon: Transform.rotate(
                             angle: controller.rotatePitchText ? -pi / 2 : 0,
-                            child: const Icon(
-                              Icons.file_download,
+                            child: const Icon(Icons.library_add,
                               color: Colors.black,
                             ),
                           ),
-                          tooltip: 'Import',
+                          tooltip: 'New Composition',
                           onPressed: _withHelp(
-                              'Import: \nImports a transcription pasted in the line-position notation.',
+                              'New Composition: \nStarts a brand new composition.',
                                   () {
-                                // The old fixed-batch list (and its
-                                // whole intermediate picker dialog)
-                                // has been removed, per request —
-                                // this button now opens the paste-
-                                // your-own dialog directly, since
-                                // that dialog is the app's only
-                                // remaining way to import a
-                                // transcription.
-                                sheetMusicTranscriptionDialog(
-                                  context: context,
-                                  controller: controller,
-                                );
+                                _showCreateDialog(context);
+                              }),
+                        ),
+
+                        // ADD MEASURES
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: const Icon(Icons.copy,
+                              color: Colors.black,
+                            ),
+                          ),
+                          tooltip: 'Add Measures',
+                          onPressed: _withHelp(
+                              'Add Measures: \nAppends more measures to the composition.',
+                                  () {
+                                _openAppendMeasuresForm(context);
+                              }),
+                        ),
+
+                        // GRID FONT SIZE
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.format_size,
+                              // Highlighted when the labels are SMALL
+                              // (large is the normal size).
+                              color: controller.gridFontSize ==
+                                  DefaultValues.gridFontSize
+                                  ? AppStyle.primary
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: controller.gridFontSize ==
+                              DefaultValues.gridFontSize
+                              ? 'Small Labels Mode on'
+                              : 'Small Labels Mode off',
+                          onPressed: _withHelp(
+                              'Small Labels Mode: \nThe labels on the grid are large; this makes them smaller (the icon is highlighted). Tap it again for the large labels.',
+                                  () {
+                                controller.toggleGridFontSize();
+                                showAppMessage(context, controller.gridFontSize ==
+                                    DefaultValues.gridFontSize
+                                    ? 'Small Labels Mode on.'
+                                    : 'Small Labels Mode off.', seconds: 1);
                               }),
                         ),
 
 
+                        _iconDivider(),
+
+                        // HAND
+                        CompositedTransformTarget(
+                          link: _handIconLink,
+                          child: IconButton(
+                            // Rotated the same way as every other toolbar
+                            // icon now, matching request — my earlier
+                            // exclusion of this one was wrong.
+                            icon: Transform.rotate(
+                              angle: controller.rotatePitchText ? -pi / 2 : 0,
+                              // The colour of the current hand's notes
+                              // in the current theme (see HandIcon).
+                              child: HandIcon(
+                                hand: controller.currentHand,
+                                isDarkMode: controller.isDarkMode,
+                                size: 28,
+                              ),
+                            ),
+                            tooltip: 'Hand Set',
+                            onPressed: _withHelp(
+                                'Hand Set: \nOpens a menu to set hand for newly entered notes.',
+                                    () {
+                                  // Always opens the 3-way picker now —
+                                  // the separate "Additional Hand Mode"
+                                  // gate was removed, per request, but
+                                  // Hand.additional still needs a way
+                                  // to be reached, so this dialog is
+                                  // now the Hand button's only
+                                  // behavior.
+                                  handDialog(
+                                    context: context,
+                                    controller: controller,
+                                  );
+                                }),
+                          ),
+                        ),
+
+                        // ADDITIONAL HAND MODE toggle removed, per
+                        // request — Hand.additional stays in the enum
+                        // and in handDialog's picker; the Hand button
+                        // below now always opens that dialog instead
+                        // of being gated by a separate mode toggle.
+
+                        // DURATION
+                        CompositedTransformTarget(
+                          link: _durationIconLink,
+                          child: IconButton(
+                            icon: Transform.rotate(
+                              angle: controller.rotatePitchText ? -pi / 2 : 0,
+                              child: const Icon(Icons.av_timer,
+                                color: Colors.black,
+                              ),
+                            ),
+                            tooltip: 'Note Duration',
+                            onPressed: _withHelp(
+                                'Note Duration: \nOpens a menu to set duration for newly entered notes.',
+                                    () {
+                                  globalDurationDialog(
+                                    context,
+                                    controller,
+                                  );
+                                }),
+                          ),
+                        ),
+
+                        // HIDE FINGER
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.touch_app,
+                              color: controller.hideFingerNumbers
+                                  ? AppStyle.primary
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: controller.hideFingerNumbers
+                              ? 'Finger Numbers off'
+                              : 'Finger Numbers on',
+                          onPressed: _withHelp(
+                              'No Fingers Mode: \nHides fingering numbers.',
+                                  () {
+                                controller.toggleHideFingerNumbers();
+                                showAppMessage(context, controller.hideFingerNumbers ? 'Fingers hidden.' : 'Fingers visible.', seconds: 1);
+                              }),
+                        ),
+
+                        // SHOW ACCIDENTAL
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.open_in_full_sharp,
+                              color: controller.highlightAccidentalNotes
+                                  ? AppStyle.primary
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: controller.highlightAccidentalNotes
+                              ? 'Accidentals on'
+                              : 'Accidentals off',
+                          onPressed: _withHelp(
+                              'Accidentals Mode: \nHighlights notes outside the current scale.',
+                                  () {
+                                controller.toggleHighlightAccidentalNotes();
+                                showAppMessage(context, controller.highlightAccidentalNotes
+                                    ? 'Notes with accidentals are highlighted.'
+                                    : 'Notes with accidentals are back to normal.', seconds: 1);
+                              }),
+                        ),
+
+
+                        // PASTE
+                        // if (controller.canPaste)
+                        CompositedTransformTarget(
+                          link: _pasteIconLink,
+                          child: IconButton(
+                            icon: Transform.rotate(
+                              angle: controller.rotatePitchText ? -pi / 2 : 0,
+                              child: Icon(Icons.control_point_duplicate,
+                                color: controller.pasteMode
+                                    ? Colors.red
+                                    : Colors.black,
+                              ),
+                            ),
+                            tooltip: 'Paste Mode',
+                            onPressed: _withHelp(
+                                'Paste Mode: \nStops pasting previously copied note.',
+                                    () {
+                                  if (controller.pasteMode) {
+                                    controller.exitPasteMode();
+                                    showAppMessage(context, 'Paste Mode off.', seconds: 1);
+                                  } else {
+                                    showAppMessage(context, 'Paste Mode is already off.', seconds: 1);
+                                  }
+
+                                }),
+                          ),
+                        ),
+
+                        // GRACE NOTES
+                        CompositedTransformTarget(
+                          link: _graceNotesIconLink,
+                          child: IconButton(
+                            icon: Transform.rotate(
+                              angle: controller.rotatePitchText ? -pi / 2 : 0,
+                              child: Icon(
+                                Icons.grain,
+                                color: controller.isAddingGraceNotes
+                                    ? Colors.red
+                                    : Colors.black,
+                              ),
+                            ),
+                            tooltip: controller.isAddingGraceNotes
+                                ? 'Grace Notes Mode on'
+                                : 'Grace Notes Mode off',
+                            onPressed: _withHelp(
+                                'Grace Notes Mode: \nStops adding grace notes.',
+                                    () {
+                                  final wasOn = controller.isAddingGraceNotes;
+                                  controller.stopAddingGraceNotes();
+                                  showAppMessage(context, 'Grace Notes Mode off.', seconds: 1);
+                                }),
+                          ),
+                        ),
+
+
+                        // REPEATS — measure numbers as in the printed score
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.repeat,
+                              color: controller.repriseExpanded ||
+                                  controller.reprises.isNotEmpty
+                              // green, like the repeat signs on the grid
+                                  ? AppStyle.green
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: 'Repeats',
+                          onPressed: _withHelp(
+                            'Repeats: \nSet reprises the way printed music writes them: a simple reprise 𝄆 𝄇, a reprise with voltas 1. and 2., 𝄋 Segno al Fine, or 𝄋 Segno al Coda. In edit mode you see the signs. While playing (Scroll Lock on) the repeated measures are added after the place where the music goes back, with green numbers copying the measures they repeat; turning Scroll Lock off removes them and the signs come back. Repeats can be changed in edit mode only.',
+                            hasMeasures
+                                ? () => repeatsDialog(context, controller)
+                                : null,
+                          ),
+                        ),
+
+                        // LEGATO
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.airline_stops_outlined,
+                              color: controller.legatoMode
+                                  ? Colors.red
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: controller.legatoMode
+                              ? 'Legato Mode on'
+                              : 'Legato Mode off',
+                          onPressed: _withHelp(
+                              'Legato Mode: \nSets legato on each tapped note.',
+                                  () {
+                                controller.toggleLegatoMode();
+                                showAppMessage(context, controller.legatoMode ? 'Legato Mode on.' : 'Legato Mode off.', seconds: 1);
+                              }),
+                        ),
+
+                        // PEN — red marks for places to check later.
+                        // Red while on; tapping it again finishes.
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.draw,
+                              color: controller.penMode
+                                  ? Colors.red
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: 'Pen',
+                          onPressed: _withHelp(
+                            'Pen: \nDraw red marks on the grid with your finger to mark places to check later. While it is on (red), one finger draws and the grid does not scroll; use Pen, Eraser, Undo or Clear all in the bar at the top of the grid. Tap this icon again to finish. Marks are saved with the composition.',
+                            hasMeasures
+                                ? () {
+                              controller.togglePenMode();
+                              showAppMessage(context, controller.penMode
+                                  ? 'Pen on — draw with your finger.'
+                                  : 'Pen off.', seconds: 1);
+                            }
+                                : null,
+                          ),
+                        ),
+
+                        _iconDivider(),
+
+                        // EDIT MODE — back to editing from playback
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.edit,
+                              color: _inEditMode ? AppStyle.primary : Colors.black,
+                            ),
+                          ),
+                          tooltip: _inEditMode ? 'Edit Mode on' : 'Back to Edit Mode',
+                          onPressed: _withHelp(
+                            'Edit Mode: \nGoes back to editing from playback in one tap: stops playback and turns off Scroll Lock, Easy Read and Rotate. The repeated measures added for playback are removed, and repeat and arpeggio signs are shown again. Blue when you are already in edit mode.',
+                            _enterEditMode,
+                          ),
+                        ),
+
+                        // UNDO
+                        _undoButton(context),
+
+                        // REDO
+                        _redoButton(context),
+
+                        // SHOW REFERENCE COLUMNS (letter name +
+                        // transcription) — independent from Show
+                        // Title, per request.
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              Icons.assist_walker_sharp,
+                              color: _toShowReferenceColumns
+                                  ? AppStyle.primary
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: _toShowReferenceColumns
+                              ? 'Reference Columns shown'
+                              : 'Reference Columns hidden',
+                          onPressed: _withHelp(
+                              'Reference Columns: \nShows or hides two columns: the letter name of each row (C4, A5#) and the staff line numbers (0 = the line of middle C, 1, 2 … above, -1, -2 … below; the rows between lines are empty).',
+                                  () {
+                                setState(() {
+                                  _toShowReferenceColumns =
+                                  !_toShowReferenceColumns;
+                                });
+                              }),
+                        ),
+
+                        // SCROLL LOCK
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(
+                              controller.inputLocked
+                                  ? Icons.lock
+                                  : Icons.lock_open,
+                              color: controller.inputLocked
+                                  ? Colors.red
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: controller.inputLocked
+                              ? 'Lock Mode on'
+                              : 'Lock Mode off',
+                          onPressed: _withHelp(
+                              'Lock Mode: \nPrevents from editing.',
+                                  () {
+                                if (!controller.inputLocked) {
+                                  // Locking never breaks anything —
+                                  // no guard needed for this
+                                  // direction.
+                                  controller.toggleInputLocked();
+                                  showAppMessage(context, 'Lock Mode on.', seconds: 1);
+                                  return;
+                                }
+                                // Trying to UNLOCK from here on.
+                                // Blocked during playback, per
+                                // request — Lock Mode is what makes
+                                // grid taps pause/resume playback
+                                // instead of editing (see
+                                // isPlaying: controller.inputLocked
+                                // passed to GridWidget below), so
+                                // unlocking mid-playback would break
+                                // that.
+                                if (_isPlaying) {
+                                  showAppMessage(context, 'Pause playback first.');
+                                  return;
+                                }
+                                // Same guard for a raised/lowered
+                                // scale, per request — the ONLY way
+                                // to release the lock in this case is
+                                // Reset Scale (see that button's own
+                                // handler above).
+                                if (controller.isScaleRaised ||
+                                    controller.isScaleLowered) {
+                                  showAppMessage(context, 'To disable Lock Mode reset the scale of the composition to original.', seconds: 3);
+                                  return;
+                                }
+                                // Unlocking also turns Easy Read Mode
+                                // off at the same time, per request
+                                // — tapping Unlock is now the ONLY
+                                // way out of Easy Read Mode, rather
+                                // than requiring Easy Read to be
+                                // turned off first as a separate
+                                // step.
+                                controller.toggleInputLocked();
+                                if (controller.showCompensatedNotation) {
+                                  controller.toggleCompensatedNotation();
+                                }
+                                showAppMessage(context, 'Lock Mode off.', seconds: 1);
+                              }),
+                        ),
+
+                        // EASY READ MODE
+                        IconButton(
+                          icon: Transform.rotate(
+                            angle: controller.rotatePitchText ? -pi / 2 : 0,
+                            child: Icon(Icons.auto_fix_high,
+                              color: controller.showCompensatedNotation
+                                  ? AppStyle.primary
+                                  : Colors.black,
+                            ),
+                          ),
+                          tooltip: controller.showCompensatedNotation
+                              ? 'Easy Read Mode on'
+                              : 'Easy Read Mode off',
+                          onPressed: _withHelp(
+                              'Easy Read Mode: \nShows a simplified notation.',
+                                  () {
+                                // Easy Read Mode can be switched off
+                                // and on at any time, also while
+                                // playing, per request.
+                                // Same guard while the scale is
+                                // raised/lowered, per request — it's
+                                // already forced on by the RAISE/
+                                // LOWER SCALE buttons, and the ONLY
+                                // way to release it in this case is
+                                // Reset Scale.
+                                if (controller.isScaleRaised ||
+                                    controller.isScaleLowered) {
+                                  showAppMessage(context, 'To disable Easy Read Mode reset the scale of the composition to original.', seconds: 3);
+                                  return;
+                                }
+                                controller.toggleCompensatedNotation();
+                                // In playback (Scroll Lock on) only the
+                                // notation changes — the scrolling and
+                                // tap-to-pause stay. In edit mode, turning
+                                // Easy Read on also turns Scroll Lock on
+                                // (as before), since notes can't be edited
+                                // in Easy Read.
+                                if (!_isPlaying &&
+                                    controller.showCompensatedNotation &&
+                                    !controller.inputLocked) {
+                                  controller.toggleInputLocked();
+                                }
+                                showAppMessage(context, controller.showCompensatedNotation
+                                    ? 'Easy Read Mode on.'
+                                    : 'Easy Read Mode off.', seconds: 1);
+                              }),
+                        ),
 
                       ]),
                     ),
@@ -2955,6 +2789,7 @@ class _CompositionScreenState extends State<CompositionScreen>
                       onTap: () => scaleMapDialog(
                         context: context,
                         controller: controller,
+                        currentMeasureIndex: _measureIndexOnScreen,
                         onGoToMeasure: (measureIndex) {
                           _scrollToMeasure(measureIndex);
                         },
@@ -2972,24 +2807,11 @@ class _CompositionScreenState extends State<CompositionScreen>
                   Expanded(
                     child: !hasMeasures
                         ? Center(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.grey.shade300,
-                          foregroundColor: Colors.black,
-                        ),
-                        icon: Transform.rotate(
-                          angle: controller.rotatePitchText ? -pi / 2 : 0,
-                          child: const Icon(
-                            Icons.copy,
-                            size: 22,
-                          ),
-                        ),
-                        label: const Text(
-                          'Add Measures',
-                          style: TextStyle(
-                            fontSize: 22,
-                          ),
-                        ),
+                      child: AppButton(
+                        'Add Measures',
+                        kind: AppButtonKind.primary,
+                        icon: Icons.copy,
+                        width: 280,
                         onPressed: () {
                           _openAppendMeasuresForm(context);
                         },

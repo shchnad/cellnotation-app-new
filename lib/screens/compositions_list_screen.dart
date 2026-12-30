@@ -7,11 +7,11 @@ import '../enums/music_style.dart';
 import '../enums/instrument.dart';
 import '../dialogs/note_values_dialog.dart';
 import '../dialogs/edit_composition_dialog.dart';
+import '../utils/app_style.dart';
 import 'composition_screen.dart';
 
-/// This screen's accent color — green, same as before, so My
-/// Compositions stays visually distinct from the blue Cloud Library.
-const Color _accent = Colors.blue;
+/// This screen's accent color — the app blue.
+const Color _accent = AppStyle.primary;
 
 /// How the list is ordered (the Sort field).
 enum _SortBy {
@@ -102,27 +102,22 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
     required VoidCallback onTap,
     bool showArrow = true,
   }) {
-    // Framed like the fields of the New / Edit Composition dialogs:
-    // the filter's name on the frame, its value in blue bold.
+    // A rounded grey field like the dialogs' fields (from the app
+    // theme): the filter's name as its label, its value in blue bold.
     return Tooltip(
       message: label,
       child: TextField(
         readOnly: true,
         controller: TextEditingController(text: valueText),
-        style: TextStyle(
-          fontSize: 22,
-          color: isActive ? Colors.blue : Colors.black,
-          fontWeight: FontWeight.bold,
+        style: AppStyle.bodyBold.copyWith(
+          color: isActive ? AppStyle.primary : AppStyle.text,
         ),
         decoration: InputDecoration(
           labelText: label.startsWith('Level') ? 'Level' : label,
           isDense: true,
-          filled: true,
-          fillColor: Colors.white,
-          border: const OutlineInputBorder(),
-          prefixIcon: Icon(icon, size: 22),
+          prefixIcon: Icon(icon, size: 22, color: AppStyle.textSoft),
           suffixIcon: showArrow
-              ? const Icon(Icons.arrow_drop_down, color: Colors.blue)
+              ? const Icon(Icons.arrow_drop_down, color: AppStyle.primary)
               : null,
         ),
         onTap: () {
@@ -146,16 +141,13 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
             flex: 3,
             child: TextField(
               controller: _searchController,
-              style: const TextStyle(fontSize: 22, color: Colors.blue, fontWeight: FontWeight.bold),
+              style: AppStyle.bodyBold.copyWith(color: AppStyle.primary),
               decoration: InputDecoration(
-                filled: true,
-                fillColor: Colors.white,
                 hintText: 'Search title or composer',
                 hintMaxLines: 1,
-                hintStyle: const TextStyle(fontSize: 22, color: Colors.black45),
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                prefixIcon: const Icon(Icons.search, color: Colors.black54),
+                prefixIcon: const Icon(Icons.search, color: AppStyle.textSoft),
                 suffixIcon: _searchQuery.isEmpty
                     ? null
                     : IconButton(
@@ -165,8 +157,7 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
                     setState(() => _searchQuery = '');
                   },
                 ),
-                // Framed like the fields of the dialogs.
-                border: const OutlineInputBorder(),
+                // Rounded grey, like the dialogs' fields (app theme).
               ),
               onChanged: (value) {
                 setState(() => _searchQuery = value.trim());
@@ -288,10 +279,9 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Material(
-        // Grey like the dialogs' buttons.
-        color: Colors.grey.shade300,
-        elevation: 2,
-        borderRadius: BorderRadius.circular(12),
+        // Light grey and rounded, like the cards of the dialogs.
+        color: AppStyle.pill,
+        borderRadius: BorderRadius.circular(AppStyle.fieldRadius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () {
@@ -334,11 +324,7 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
                                           : comp.title.toUpperCase(),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.black,
-                                      ),
+                                      style: AppStyle.bodyBold,
                                     ),
                                   ),
                                   Flexible(
@@ -347,11 +333,8 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
                                       '  ·  ${comp.composer.isEmpty ? 'UNKNOWN COMPOSER' : comp.composer.toUpperCase()}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 22,
-                                        fontWeight: FontWeight.bold,
-                                        color: _accent,
-                                      ),
+                                      style: AppStyle.bodyBold
+                                          .copyWith(color: _accent),
                                     ),
                                   ),
                                 ],
@@ -406,17 +389,16 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
                       message: 'Edit info',
                       child: Material(
                         color: Colors.white,
-                        shape: CircleBorder(
-                          side: BorderSide(color: Colors.grey.shade400),
+                        shape: const CircleBorder(
+                          side: BorderSide(color: AppStyle.outline),
                         ),
-                        elevation: 2,
                         child: InkWell(
                           customBorder: const CircleBorder(),
                           onTap: () => _openEdit(comp),
                           child: const Padding(
                             padding: EdgeInsets.all(12),
                             child: Icon(Icons.edit,
-                                color: Colors.black, size: 32),
+                                color: AppStyle.primary, size: 32),
                           ),
                         ),
                       ),
@@ -436,12 +418,12 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 56, color: Colors.black38),
+          Icon(icon, size: 56, color: AppStyle.outline),
           const SizedBox(height: 12),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 22, color: Colors.black),
+            style: AppStyle.body,
           ),
         ],
       ),
@@ -451,12 +433,13 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppStyle.background,
       // White, like the app's dialogs.
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        elevation: 1,
+        backgroundColor: AppStyle.background,
+        surfaceTintColor: AppStyle.background,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         toolbarHeight: 80,
         leadingWidth: 88,
@@ -466,33 +449,25 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
           padding: const EdgeInsets.only(left: 16),
           child: Center(
             child: Material(
-              color: Colors.grey.shade300,
+              color: AppStyle.pill,
               shape: const CircleBorder(),
-              elevation: 2,
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: () => Navigator.pop(context),
                 child: const Padding(
                   padding: EdgeInsets.all(12),
-                  child: Icon(Icons.arrow_back, color: Colors.black, size: 32),
+                  child: Icon(Icons.arrow_back, color: AppStyle.text, size: 32),
                 ),
               ),
             ),
           ),
         ),
-        title: const Text(
-          'My Compositions',
-          style: TextStyle(
-            fontSize: 22,
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: const Text('My Compositions', style: AppStyle.title),
       ),
       body: Stack(
         children: [
           // Plain white background, like the dialogs.
-          Positioned.fill(child: Container(color: Colors.white)),
+          Positioned.fill(child: Container(color: AppStyle.background)),
           Column(
             children: [
               _buildSearchAndFilters(),
@@ -558,10 +533,7 @@ class _CompositionsListScreenState extends State<CompositionsListScreen> {
                             child: Text(
                               '${compositions.length} '
                                   'composition${compositions.length == 1 ? '' : 's'}',
-                              style: const TextStyle(
-                                fontSize: 22,
-                                color: Colors.black54,
-                              ),
+                              style: AppStyle.small,
                             ),
                           ),
                         ),
@@ -608,12 +580,9 @@ class _InfoChip extends StatelessWidget {
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 18, color: Colors.black54),
+        Icon(icon, size: 18, color: AppStyle.textSoft),
         const SizedBox(width: 6),
-        Text(
-          text,
-          style: const TextStyle(fontSize: 22, color: Colors.black87),
-        ),
+        Text(text, style: AppStyle.body),
       ],
     );
     if (plain) {
@@ -624,12 +593,11 @@ class _InfoChip extends StatelessWidget {
     }
     return Material(
       color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: Colors.grey.shade400),
+      shape: const StadiumBorder(
+        side: BorderSide(color: AppStyle.outline),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
